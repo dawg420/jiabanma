@@ -1,0 +1,435 @@
+//
+//  GroupDetailView.swift
+//  加班吗 (Jiābān Ma)
+//
+//  Created on 22/1/26.
+//
+
+import SwiftUI
+
+/// Detailed view of a group
+struct GroupDetailView: View {
+    
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var viewModel: GroupDetailViewModel
+    
+    init(group: Group, authService: AuthService) {
+        let groupService = GroupService(
+            groupRepository: FirebaseGroupRepository(),
+            userRepository: FirebaseUserRepository()
+        )
+        let checkInService = CheckInService(
+            checkInRepository: FirebaseCheckInRepository(),
+            groupRepository: FirebaseGroupRepository()
+        )
+        _viewModel = StateObject(
+            wrappedValue: GroupDetailViewModel(
+                group: group,
+                groupService: groupService,
+                authService: authService,
+                checkInService: checkInService
+            )
+        )
+    }
+    
+    var body: some View {
+        ZStack {
+            // Background
+            Constants.Colors.backgroundLight
+                .ignoresSafeArea()
+            
+            ScrollView {
+                VStack(spacing: 24) {
+                    // Group header
+                    GroupHeaderCard(
+                        group: viewModel.group,
+                        isAdmin: viewModel.isAdmin
+                    )
+                    
+                    // Check-in section
+                    checkInSection
+                    
+                    // Today's warriors mini section
+                    if viewModel.todayWarriorsCount > 0 {
+                        todaysWarriorsMiniSection
+                    }
+                    
+                    // Members section
+                    MembersSection(
+                        members: viewModel.members,
+                        isLoading: viewModel.isLoading
+                    )
+                }
+                .padding(.top, 16)
+                .padding(.bottom, 40)
+            }
+            .refreshable {
+                await viewModel.refreshMembers()
+            }
+            
+            // Confetti overlay
+            if viewModel.showConfetti {
+                ConfettiView(isActive: viewModel.showConfetti)
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                            viewModel.showConfetti = false
+                        }
+                    }
+            }
+            
+            // Success toast
+            if let message = viewModel.successMessage {
+                VStack {
+                    Spacer()
+                    Text(message)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                        .background(Constants.Colors.success)
+                        .cornerRadius(25)
+                        .shadow(radius: 10)
+                        .padding(.bottom, 100)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .animation(.spring(), value: viewModel.successMessage)
+            }
+        }
+        .navigationTitle(viewModel.group.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    viewModel.showSettingsSheet()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .foregroundColor(Constants.Colors.primary)
+                }
+            }
+        }
+        .sheet(isPresented: $viewModel.showSettings) {
+            GroupSettingsView(
+                group: viewModel.group,
+                isAdmin: viewModel.isAdmin,
+                onLeave: {
+                    Task {
+                        let success = await viewModel.leaveGroup()
+                        if success {
+                            dismiss()
+                        }
+                    }
+                }
+            )
+        }
+        .sheet(isPresented: $viewModel.showTodaysWarriors) {
+            TodaysWarriorsView(groupId: viewModel.group.id)
+        }
+        .alert("错误", isPresented: .constant(viewModel.errorMessage != nil)) {
+            Button("确定", role: .cancel) {
+                viewModel.errorMessage = nil
+            }
+        } message: {
+            if let error = viewModel.errorMessage {
+                Text(error)
+            }
+        }
+        .task {
+            await viewModel.loadMembers()
+            await viewModel.loadCheckInStatus()
+        }
+    }
+    
+    // MARK: - Check-in Section
+    
+    private var checkInSection: some View {
+        VStack(spacing: 16) {
+            // The big button
+            JiabanButton(
+                isCheckedIn: viewModel.isCheckedInToday,
+                canCheckIn: viewModel.canCheckIn
+            ) {
+                Task {
+                    await viewModel.performCheckIn()
+                }
+            }
+            
+            // Undo button (if within 30 minutes)
+            if viewModel.canUndoCheckIn {
+                Button {
+                    Task {
+                        await viewModel.undoCheckIn()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.uturn.backward")
+                        Text("撤销打卡")
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Constants.Colors.error)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Constants.Colors.error.opacity(0.1))
+                    .cornerRadius(20)
+                }
+            }
+            
+            // Check-in info
+            if let checkIn = viewModel.todayCheckIn, checkIn.isActive {
+                Text("打卡时间：\(DateUtils.displayTime(from: checkIn.checkedInAt))")
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+            } else if !viewModel.canCheckIn, let message = viewModel.checkInValidationMessage {
+                Text(message)
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .background(Constants.Colors.cardBackground)
+        .cornerRadius(Constants.UI.cornerRadius)
+        .padding(.horizontal, Constants.UI.padding)
+    }
+    
+    // MARK: - Today's Warriors Mini Section
+    
+    private var todaysWarriorsMiniSection: some View {
+        Button {
+            viewModel.showWarriorsSheet()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("今日加班战士")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
+                    
+                    Text("已有 \(viewModel.todayWarriorsCount) 人打卡")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+            }
+            .padding(16)
+            .background(Constants.Colors.cardBackground)
+            .cornerRadius(Constants.UI.cornerRadius)
+            .padding(.horizontal, Constants.UI.padding)
+        }
+    }
+}
+
+/// Group header card showing main info
+struct GroupHeaderCard: View {
+    let group: Group
+    let isAdmin: Bool
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Description
+            if let description = group.description, !description.isEmpty {
+                Text(description)
+                    .font(.system(size: 16))
+                    .foregroundColor(.secondary)
+            }
+            
+            // Stats grid
+            HStack(spacing: 20) {
+                InfoItem(
+                    icon: "person.2.fill",
+                    title: "成员",
+                    value: "\(group.memberCount)"
+                )
+                
+                InfoItem(
+                    icon: "clock.fill",
+                    title: "打卡时间",
+                    value: "\(group.checkInStartHour):00"
+                )
+                
+                InfoItem(
+                    icon: group.createdBy == "" ? "calendar" : "crown.fill",
+                    title: isAdmin ? "管理员" : "创建于",
+                    value: isAdmin ? "你" : group.createdAt.formatted(.dateTime.month().day())
+                )
+            }
+            
+            // Invite code (only for admin)
+            if isAdmin {
+                Divider()
+                
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("邀请码")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                        
+                        Text(group.inviteCode)
+                            .font(.system(size: 18, weight: .bold, design: .monospaced))
+                            .foregroundColor(Constants.Colors.primary)
+                    }
+                    
+                    Spacer()
+                    
+                    Button {
+                        UIPasteboard.general.string = group.inviteCode
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.on.doc")
+                            Text("复制")
+                        }
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Constants.Colors.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Constants.Colors.primary.opacity(0.1))
+                        .cornerRadius(8)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Constants.Colors.cardBackground)
+        .cornerRadius(Constants.UI.cornerRadius)
+        .padding(.horizontal, Constants.UI.padding)
+    }
+}
+
+/// Info item component
+struct InfoItem: View {
+    let icon: String
+    let title: String
+    let value: String
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 14))
+                .foregroundColor(Constants.Colors.primary)
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                
+                Text(value)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.primary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Members list section
+struct MembersSection: View {
+    let members: [GroupMember]
+    let isLoading: Bool
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("成员 (\(members.count))")
+                .font(.system(size: 18, weight: .bold))
+                .padding(.horizontal, Constants.UI.padding)
+            
+            if isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            } else if members.isEmpty {
+                Text("暂无成员")
+                    .font(.system(size: 14))
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(members) { member in
+                        MemberRow(member: member)
+                        
+                        if member.id != members.last?.id {
+                            Divider()
+                                .padding(.leading, 60)
+                        }
+                    }
+                }
+                .background(Constants.Colors.cardBackground)
+                .cornerRadius(Constants.UI.cornerRadius)
+                .padding(.horizontal, Constants.UI.padding)
+            }
+        }
+    }
+}
+
+/// Single member row
+struct MemberRow: View {
+    let member: GroupMember
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            // Avatar
+            Circle()
+                .fill(Constants.Colors.primary.opacity(0.2))
+                .frame(width: 44, height: 44)
+                .overlay(
+                    Text(member.user?.displayName.prefix(1).uppercased() ?? "?")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(Constants.Colors.primary)
+                )
+            
+            // Info
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(member.user?.displayName ?? "用户")
+                        .font(.system(size: 16, weight: .semibold))
+                    
+                    if member.role == .admin {
+                        Image(systemName: "crown.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(Constants.Colors.accent)
+                    }
+                }
+                
+                Text("加入于 \(member.joinedAt.formatted(.dateTime.month().day()))")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer()
+            
+            // Stats (placeholder)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(member.totalCheckIns)")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(Constants.Colors.primary)
+                
+                Text("次打卡")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        GroupDetailView(
+            group: Group(
+                id: "1",
+                name: "产品组",
+                description: "我们是最卷的产品组",
+                inviteCode: "ABC123",
+                createdBy: "user1",
+                createdAt: Date(),
+                memberCount: 5,
+                checkInStartHour: 18
+            ),
+            authService: AuthService()
+        )
+    }
+}
