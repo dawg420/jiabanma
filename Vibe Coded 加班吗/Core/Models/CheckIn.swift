@@ -1,11 +1,5 @@
-//
-//  CheckIn.swift
-//  加班吗 (Jiābān Ma)
-//
-//  Created on 22/1/26.
-//
-
 import Foundation
+import FirebaseFirestore
 
 /// Check-in model
 struct CheckIn: Identifiable, Codable {
@@ -39,11 +33,14 @@ struct CheckIn: Identifiable, Codable {
     /// Convert to dictionary for Firestore
     func toDictionary() -> [String: Any] {
         var dict: [String: Any] = [
-            "checkedInAt": checkedInAt
+            "userId": userId,
+            "groupId": groupId,
+            "date": date,
+            "checkedInAt": Timestamp(date: checkedInAt)
         ]
         
         if let undoneAt = undoneAt {
-            dict["undoneAt"] = undoneAt
+            dict["undoneAt"] = Timestamp(date: undoneAt)
         }
         
         return dict

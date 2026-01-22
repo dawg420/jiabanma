@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 /// View for joining a group via invite code
 struct JoinGroupView: View {

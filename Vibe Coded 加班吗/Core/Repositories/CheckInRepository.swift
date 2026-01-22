@@ -2,7 +2,7 @@
 //  CheckInRepository.swift
 //  加班吗 (Jiābān Ma)
 //
-//  Created on 22/1/26.
+//  Created on 23/1/26.
 //
 
 import Foundation
@@ -11,48 +11,34 @@ import FirebaseFirestore
 /// Protocol for check-in repository operations
 protocol CheckInRepositoryProtocol {
     func createCheckIn(userId: String, groupId: String, date: String) async throws
-    func undoCheckIn(userId: String, groupId: String, date: String) async throws
     func getCheckIn(userId: String, groupId: String, date: String) async throws -> CheckIn?
+    func undoCheckIn(userId: String, groupId: String, date: String) async throws
     func getGroupCheckIns(groupId: String, date: String) async throws -> [CheckIn]
-    func getUserCheckIns(userId: String, groupId: String, startDate: String, endDate: String) async throws -> [CheckIn]
+    func getUserCheckIns(userId: String, groupId: String, startDate: Date, endDate: Date) async throws -> [CheckIn]
 }
 
-/// Firebase implementation of CheckInRepository
+/// Firebase implementation of check-in repository
 class FirebaseCheckInRepository: CheckInRepositoryProtocol {
     
     private let db = Firestore.firestore()
     
-    /// Create a check-in document
+    // MARK: - Create
+    
     func createCheckIn(userId: String, groupId: String, date: String) async throws {
-        let documentId = "\(userId)_\(groupId)_\(date)"
+        let docId = "\(userId)_\(groupId)_\(date)"
         let checkIn = CheckIn(userId: userId, groupId: groupId, date: date)
         
         try await db.collection(Constants.Firebase.checkInsCollection)
-            .document(documentId)
+            .document(docId)
             .setData(checkIn.toDictionary())
-        
-        print("✅ CheckIn created: \(documentId)")
     }
     
-    /// Undo a check-in by setting undoneAt timestamp
-    func undoCheckIn(userId: String, groupId: String, date: String) async throws {
-        let documentId = "\(userId)_\(groupId)_\(date)"
-        
-        try await db.collection(Constants.Firebase.checkInsCollection)
-            .document(documentId)
-            .updateData([
-                "undoneAt": Timestamp(date: Date())
-            ])
-        
-        print("✅ CheckIn undone: \(documentId)")
-    }
+    // MARK: - Read
     
-    /// Get a specific check-in
     func getCheckIn(userId: String, groupId: String, date: String) async throws -> CheckIn? {
-        let documentId = "\(userId)_\(groupId)_\(date)"
-        
+        let docId = "\(userId)_\(groupId)_\(date)"
         let document = try await db.collection(Constants.Firebase.checkInsCollection)
-            .document(documentId)
+            .document(docId)
             .getDocument()
         
         guard document.exists,
@@ -60,61 +46,74 @@ class FirebaseCheckInRepository: CheckInRepositoryProtocol {
             return nil
         }
         
-        return try parseCheckIn(documentId: documentId, data: data)
+        return try parseCheckIn(from: data)
     }
     
-    /// Get all check-ins for a group on a specific date
     func getGroupCheckIns(groupId: String, date: String) async throws -> [CheckIn] {
         let snapshot = try await db.collection(Constants.Firebase.checkInsCollection)
             .whereField("groupId", isEqualTo: groupId)
             .whereField("date", isEqualTo: date)
+            .whereField("undoneAt", isEqualTo: NSNull())
             .getDocuments()
         
-        return try snapshot.documents.compactMap { document in
-            try parseCheckIn(documentId: document.documentID, data: document.data())
+        return try snapshot.documents.compactMap { doc in
+            try parseCheckIn(from: doc.data())
         }
-        .filter { $0.isActive } // Only return active check-ins
     }
     
-    /// Get user's check-ins for a group within a date range
-    func getUserCheckIns(userId: String, groupId: String, startDate: String, endDate: String) async throws -> [CheckIn] {
+    func getUserCheckIns(userId: String, groupId: String, startDate: Date, endDate: Date) async throws -> [CheckIn] {
+        // Convert dates to date strings
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let startDateString = formatter.string(from: startDate)
+        let endDateString = formatter.string(from: endDate)
+        
         let snapshot = try await db.collection(Constants.Firebase.checkInsCollection)
             .whereField("userId", isEqualTo: userId)
             .whereField("groupId", isEqualTo: groupId)
-            .whereField("date", isGreaterThanOrEqualTo: startDate)
-            .whereField("date", isLessThanOrEqualTo: endDate)
+            .whereField("date", isGreaterThanOrEqualTo: startDateString)
+            .whereField("date", isLessThanOrEqualTo: endDateString)
             .getDocuments()
         
-        return try snapshot.documents.compactMap { document in
-            try parseCheckIn(documentId: document.documentID, data: document.data())
+        return try snapshot.documents.compactMap { doc in
+            try parseCheckIn(from: doc.data())
         }
-        .filter { $0.isActive } // Only return active check-ins
     }
     
-    // MARK: - Private Helpers
+    // MARK: - Update
     
-    private func parseCheckIn(documentId: String, data: [String: Any]) throws -> CheckIn {
-        // Parse the document ID to get userId, groupId, and date
-        let components = documentId.split(separator: "_")
-        guard components.count == 3 else {
-            throw NSError(domain: "CheckInRepository", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid document ID format"])
+    func undoCheckIn(userId: String, groupId: String, date: String) async throws {
+        let docId = "\(userId)_\(groupId)_\(date)"
+        
+        try await db.collection(Constants.Firebase.checkInsCollection)
+            .document(docId)
+            .updateData([
+                "undoneAt": Timestamp(date: Date())
+            ])
+    }
+    
+    // MARK: - Helper Methods
+    
+    private func parseCheckIn(from data: [String: Any]) throws -> CheckIn {
+        guard let userId = data["userId"] as? String,
+              let groupId = data["groupId"] as? String,
+              let date = data["date"] as? String,
+              let checkedInAtTimestamp = data["checkedInAt"] as? Timestamp else {
+            throw NSError(
+                domain: "CheckInRepository",
+                code: 400,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid check-in data"]
+            )
         }
         
-        let userId = String(components[0])
-        let groupId = String(components[1])
-        let date = String(components[2])
-        
-        guard let checkedInAtTimestamp = data["checkedInAt"] as? Timestamp else {
-            throw NSError(domain: "CheckInRepository", code: -1, userInfo: [NSLocalizedDescriptionKey: "Missing checkedInAt field"])
-        }
-        
-        let undoneAt: Date? = (data["undoneAt"] as? Timestamp)?.dateValue()
+        let checkedInAt = checkedInAtTimestamp.dateValue()
+        let undoneAt = (data["undoneAt"] as? Timestamp)?.dateValue()
         
         return CheckIn(
             userId: userId,
             groupId: groupId,
             date: date,
-            checkedInAt: checkedInAtTimestamp.dateValue(),
+            checkedInAt: checkedInAt,
             undoneAt: undoneAt
         )
     }

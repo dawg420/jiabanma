@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 /// View for creating a new group
 struct CreateGroupView: View {

@@ -26,6 +26,12 @@ struct ConfettiView: View {
                 }
             }
             .ignoresSafeArea()
+            .onAppear {
+                // Trigger confetti on appear if already active
+                if isActive {
+                    createConfetti(width: geometry.size.width, height: geometry.size.height)
+                }
+            }
             .onChange(of: isActive) { oldValue, newValue in
                 if newValue {
                     createConfetti(width: geometry.size.width, height: geometry.size.height)

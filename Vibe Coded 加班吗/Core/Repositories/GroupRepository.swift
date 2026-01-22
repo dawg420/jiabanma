@@ -56,23 +56,26 @@ class FirebaseGroupRepository: GroupRepositoryProtocol {
     }
     
     func deleteGroup(id: String) async throws {
-        // Delete all members first
+        // Get all members first
         let membersSnapshot = try await db.collection(Constants.Firebase.groupsCollection)
             .document(id)
             .collection(Constants.Firebase.membersSubcollection)
             .getDocuments()
         
-        // Batch delete members
+        // Use a batch to delete everything atomically
         let batch = db.batch()
+        
+        // IMPORTANT: Delete the group document FIRST (while admin still exists)
+        let groupRef = db.collection(Constants.Firebase.groupsCollection).document(id)
+        batch.deleteDocument(groupRef)
+        
+        // Then queue member deletions
         for doc in membersSnapshot.documents {
             batch.deleteDocument(doc.reference)
         }
-        try await batch.commit()
         
-        // Delete group
-        try await db.collection(Constants.Firebase.groupsCollection)
-            .document(id)
-            .delete()
+        // Commit all deletes together
+        try await batch.commit()
     }
     
     func getUserGroups(userId: String) async throws -> [Group] {
@@ -172,17 +175,16 @@ class FirebaseGroupRepository: GroupRepositoryProtocol {
     func removeMember(userId: String, from groupId: String) async throws {
         try await db.collection(Constants.Firebase.groupsCollection)
             .document(groupId)
-            .collection(Constants.Firebase.membersSubcollection)
-            .document(userId)
-            .delete()
-        
-        // Update group member count
-        try await db.collection(Constants.Firebase.groupsCollection)
-            .document(groupId)
             .updateData([
                 "memberCount": FieldValue.increment(Int64(-1)),
                 "updatedAt": FieldValue.serverTimestamp()
             ])
+        
+        try await db.collection(Constants.Firebase.groupsCollection)
+            .document(groupId)
+            .collection(Constants.Firebase.membersSubcollection)
+            .document(userId)
+            .delete()
     }
     
     func getGroupMembers(groupId: String) async throws -> [GroupMember] {

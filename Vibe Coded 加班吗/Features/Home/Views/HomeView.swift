@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 /// Main home view showing user's groups
 struct HomeView: View {

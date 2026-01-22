@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 /// Detailed view of a group
 struct GroupDetailView: View {
@@ -53,6 +54,9 @@ struct GroupDetailView: View {
                     if viewModel.todayWarriorsCount > 0 {
                         todaysWarriorsMiniSection
                     }
+                    
+                    // Leaderboard button
+                    leaderboardButton
                     
                     // Members section
                     MembersSection(
@@ -204,6 +208,42 @@ struct GroupDetailView: View {
                         .foregroundColor(.primary)
                     
                     Text("已有 \(viewModel.todayWarriorsCount) 人打卡")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+            }
+            .padding(16)
+            .background(Constants.Colors.cardBackground)
+            .cornerRadius(Constants.UI.cornerRadius)
+            .padding(.horizontal, Constants.UI.padding)
+        }
+    }
+    
+    // MARK: - Leaderboard Button
+    
+    private var leaderboardButton: some View {
+        NavigationLink {
+            if let currentUserId = viewModel.currentUserId {
+                LeaderboardView(groupId: viewModel.group.id, currentUserId: currentUserId)
+            }
+        } label: {
+            HStack {
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 20))
+                    .foregroundColor(Constants.Colors.accent)
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("排行榜")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
+                    
+                    Text("查看成员排名")
                         .font(.system(size: 13))
                         .foregroundColor(.secondary)
                 }
