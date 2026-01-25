@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2B1D82E42F22A0A100742718 /* PHASE4_BUGFIXES.md in Resources */ = {isa = PBXBuildFile; fileRef = 2B1D82E32F22A0A100742718 /* PHASE4_BUGFIXES.md */; };
 		2B2C8FFF2F2222C800600C4F /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 2B2C8FFE2F2222C800600C4F /* GoogleService-Info.plist */; };
 		2B2C90042F2254B900600C4F /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 2B2C90032F2254B900600C4F /* FirebaseFirestore */; };
 		2B2C90062F2254C600600C4F /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 2B2C90052F2254C600600C4F /* FirebaseAuth */; };
@@ -16,6 +17,7 @@
 
 /* Begin PBXFileReference section */
 		2B0A9A0E2F22040C006FA96D /* Vibe Coded 加班吗.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Vibe Coded 加班吗.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		2B1D82E32F22A0A100742718 /* PHASE4_BUGFIXES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = PHASE4_BUGFIXES.md; sourceTree = "<group>"; };
 		2B2C8FFE2F2222C800600C4F /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -49,6 +51,7 @@
 				2B0A9A102F22040C006FA96D /* Vibe Coded 加班吗 */,
 				2B2C90022F2254B900600C4F /* Frameworks */,
 				2B0A9A0F2F22040C006FA96D /* Products */,
+				2B1D82E32F22A0A100742718 /* PHASE4_BUGFIXES.md */,
 			);
 			sourceTree = "<group>";
 		};
@@ -138,6 +141,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2B1D82E42F22A0A100742718 /* PHASE4_BUGFIXES.md in Resources */,
 				2B2C8FFF2F2222C800600C4F /* GoogleService-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

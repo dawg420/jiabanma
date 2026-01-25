@@ -14,6 +14,9 @@ struct GroupDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: GroupDetailViewModel
     
+    // MARK: - Services
+    private let titleService = TitleService()
+    
     init(group: Group, authService: AuthService) {
         let groupService = GroupService(
             groupRepository: FirebaseGroupRepository(),
@@ -50,10 +53,11 @@ struct GroupDetailView: View {
                     // Check-in section
                     checkInSection
                     
-                    // Today's warriors mini section
-                    if viewModel.todayWarriorsCount > 0 {
-                        todaysWarriorsMiniSection
-                    }
+                    // Your Title section
+                    yourTitleSection
+                    
+                    // Today's warriors section (always visible)
+                    todaysWarriorsSection
                     
                     // Leaderboard button
                     leaderboardButton
@@ -128,6 +132,12 @@ struct GroupDetailView: View {
         .sheet(isPresented: $viewModel.showTodaysWarriors) {
             TodaysWarriorsView(groupId: viewModel.group.id)
         }
+        .sheet(isPresented: $viewModel.showTitleCelebration) {
+            TitleCelebrationView(titleChange: viewModel.titleChange)
+                .onDisappear {
+                    viewModel.titleChange = nil
+                }
+        }
         .alert("错误", isPresented: .constant(viewModel.errorMessage != nil)) {
             Button("确定", role: .cancel) {
                 viewModel.errorMessage = nil
@@ -135,6 +145,19 @@ struct GroupDetailView: View {
         } message: {
             if let error = viewModel.errorMessage {
                 Text(error)
+            }
+        }
+        .alert("称号已更新", isPresented: .constant(viewModel.titleChange != nil && !viewModel.showTitleCelebration)) {
+            Button("确定") {
+                viewModel.titleChange = nil
+            }
+        } message: {
+            if let change = viewModel.titleChange {
+                if let newTitle = change.newTitle {
+                    Text("你的称号变为：\(newTitle.displayName)")
+                } else {
+                    Text("你失去了称号")
+                }
             }
         }
         .task {
@@ -195,9 +218,9 @@ struct GroupDetailView: View {
         .padding(.horizontal, Constants.UI.padding)
     }
     
-    // MARK: - Today's Warriors Mini Section
+    // MARK: - Today's Warriors Section
     
-    private var todaysWarriorsMiniSection: some View {
+    private var todaysWarriorsSection: some View {
         Button {
             viewModel.showWarriorsSheet()
         } label: {
@@ -207,9 +230,19 @@ struct GroupDetailView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.primary)
                     
-                    Text("已有 \(viewModel.todayWarriorsCount) 人打卡")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
+                    if viewModel.todayWarriorsCount == 0 {
+                        Text("今天还没有人打卡")
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                    } else if viewModel.todayWarriorsCount == 1 {
+                        Text("已有 1 人打卡")
+                            .font(.system(size: 13))
+                            .foregroundColor(Constants.Colors.primary)
+                    } else {
+                        Text("已有 \(viewModel.todayWarriorsCount) 人打卡")
+                            .font(.system(size: 13))
+                            .foregroundColor(Constants.Colors.primary)
+                    }
                 }
                 
                 Spacer()
@@ -223,6 +256,82 @@ struct GroupDetailView: View {
             .cornerRadius(Constants.UI.cornerRadius)
             .padding(.horizontal, Constants.UI.padding)
         }
+    }
+    
+    // MARK: - Your Title Section
+    
+    private var yourTitleSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "star.fill")
+                    .foregroundColor(Constants.Colors.accent)
+                Text("当前称号")
+                    .font(.system(size: 16, weight: .semibold))
+                Spacer()
+            }
+            
+            if let currentMember = viewModel.currentMember {
+                // Debug: Print member stats
+                let _ = print("📊 yourTitleSection - Member found: \(currentMember.userId)")
+                let _ = print("📊 Streak: \(currentMember.currentStreak), Anti-streak: \(currentMember.currentAntiStreak)")
+                let _ = print("📊 LastCheckIn: \(currentMember.lastCheckInDate ?? "nil")")
+                
+                if let title = titleService.getCurrentTitle(for: currentMember) {
+                    let _ = print("✅ Title found: \(title.displayName)")
+                    HStack(alignment: .top, spacing: 12) {
+                        TitleBadge(title: title, size: .medium, style: .filled)
+                    
+                    Spacer()
+                    
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text(title.description)
+                            .font(.caption)
+                            .foregroundColor(Constants.Colors.textSecondary)
+                        
+                        if title.type == .streak {
+                            Text("连续加班 \(currentMember.currentStreak) 天")
+                                .font(.caption2)
+                                .foregroundColor(Constants.Colors.primary)
+                        } else if title.type == .antiStreak {
+                            Text("连续摸鱼 \(currentMember.currentAntiStreak) 天")
+                                .font(.caption2)
+                                .foregroundColor(Color(hex: "5E60CE"))
+                        }
+                    }
+                }
+                .padding()
+                .background(Constants.Colors.cardBackground)
+                .cornerRadius(Constants.UI.cornerRadius)
+            } else {
+                let _ = print("⚠️ No title - streak/anti-streak < 3")
+                HStack {
+                    Text("连续加班3天即可获得首个称号！")
+                        .font(.subheadline)
+                        .foregroundColor(Constants.Colors.textSecondary)
+                    Spacer()
+                    Image(systemName: "flame.fill")
+                        .foregroundColor(Constants.Colors.accent.opacity(0.5))
+                }
+                .padding()
+                .background(Constants.Colors.cardBackground)
+                .cornerRadius(Constants.UI.cornerRadius)
+            }
+        } else {
+            let _ = print("❌ No currentMember found in viewModel")
+            HStack {
+                Text("连续加班3天即可获得首个称号！")
+                    .font(.subheadline)
+                    .foregroundColor(Constants.Colors.textSecondary)
+                Spacer()
+                Image(systemName: "flame.fill")
+                    .foregroundColor(Constants.Colors.accent.opacity(0.5))
+            }
+            .padding()
+            .background(Constants.Colors.cardBackground)
+            .cornerRadius(Constants.UI.cornerRadius)
+        }
+        }
+        .padding(.horizontal, Constants.UI.padding)
     }
     
     // MARK: - Leaderboard Button

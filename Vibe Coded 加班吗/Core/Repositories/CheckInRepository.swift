@@ -53,11 +53,12 @@ class FirebaseCheckInRepository: CheckInRepositoryProtocol {
         let snapshot = try await db.collection(Constants.Firebase.checkInsCollection)
             .whereField("groupId", isEqualTo: groupId)
             .whereField("date", isEqualTo: date)
-            .whereField("undoneAt", isEqualTo: NSNull())
             .getDocuments()
         
+        // Filter out undone check-ins in code (Firestore doesn't support null equality queries)
         return try snapshot.documents.compactMap { doc in
-            try parseCheckIn(from: doc.data())
+            let checkIn = try parseCheckIn(from: doc.data())
+            return checkIn.isActive ? checkIn : nil
         }
     }
     

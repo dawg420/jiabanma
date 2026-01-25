@@ -108,10 +108,10 @@ enum Constants {
     // MARK: - Check-In Settings
     enum CheckIn {
         /// Check-in window start hour (24-hour format)
-        static let startHour = 18 // 6:00 PM
+        static let startHour = 8 // 6:00 PM
         
         /// Check-in window end hour (24-hour format, next day)
-        static let endHour = 3 // 3:00 AM
+        static let endHour = 1 // 3:00 AM
         
         /// Undo time limit in minutes
         static let undoTimeLimit = 30

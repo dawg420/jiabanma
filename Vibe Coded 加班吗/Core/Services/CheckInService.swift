@@ -59,10 +59,45 @@ class CheckInService: CheckInServiceProtocol {
             date: dateString
         )
         
-        // Update member's total check-ins
+        // Update member's stats (total, streaks, anti-streak)
         if var member = try await groupRepository.getMember(userId: userId, in: groupId) {
+            // Update total check-ins
             member.totalCheckIns += 1
+            
+            // Calculate streaks
+            let previousDate = member.lastCheckInDate
             member.lastCheckInDate = dateString
+            
+            // Check if this continues a streak (yesterday or today)
+            if let prevDateStr = previousDate,
+               let prevDate = DateUtils.dateFromString(prevDateStr),
+               let currentDate = DateUtils.dateFromString(dateString) {
+                
+                let calendar = Calendar.current
+                let daysDifference = calendar.dateComponents([.day], from: prevDate, to: currentDate).day ?? 0
+                
+                if daysDifference == 1 {
+                    // Consecutive day - increment streak
+                    member.storedStreak += 1
+                } else if daysDifference == 0 {
+                    member.storedStreak += 1
+                } else {
+                    // Gap in check-ins - restart streak
+                    member.storedStreak = 1
+                }
+            } else {
+                // First check-in or no valid previous date
+                member.storedStreak = 1
+            }
+            
+            // Update longest streak if current is higher
+            if member.storedStreak > member.longestStreak {
+                member.longestStreak = member.storedStreak
+            }
+            
+            // Note: currentStreak is now a computed property that validates the streak
+            // Note: currentAntiStreak is also a computed property based on lastCheckInDate
+            
             try await groupRepository.updateMember(member, in: groupId)
         }
         
@@ -93,9 +128,37 @@ class CheckInService: CheckInServiceProtocol {
             date: checkIn.date
         )
         
-        // Decrement member's total check-ins
+        // Update member's stats
         if var member = try await groupRepository.getMember(userId: userId, in: groupId) {
+            // Decrement total check-ins
             member.totalCheckIns = max(0, member.totalCheckIns - 1)
+            
+            // Decrement stored streak (but not below 0)
+            member.storedStreak = max(0, member.storedStreak - 1)
+            
+            // Clear lastCheckInDate since we're undoing today's check-in
+            // This will cause currentStreak to recalculate and show 0 (streak broken)
+            // Find the previous check-in date by looking at the day before today
+            let calendar = Calendar.current
+            if let yesterdayDate = calendar.date(byAdding: .day, value: -1, to: Date()) {
+                let yesterdayStr = DateUtils.stringFromDate(yesterdayDate)
+                // Check if they checked in yesterday
+                if let yesterdayCheckIn = try? await checkInRepository.getCheckIn(
+                    userId: userId,
+                    groupId: groupId,
+                    date: yesterdayStr
+                ), yesterdayCheckIn.isActive {
+                    // They checked in yesterday, so set that as last check-in
+                    member.lastCheckInDate = yesterdayStr
+                } else {
+                    // They didn't check in yesterday, clear lastCheckInDate
+                    member.lastCheckInDate = nil
+                }
+            }
+            
+            // Note: We don't decrease longestStreak as it's a historical record
+            // Note: currentStreak and currentAntiStreak will auto-recalculate as computed properties
+            
             try await groupRepository.updateMember(member, in: groupId)
         }
         
@@ -105,16 +168,21 @@ class CheckInService: CheckInServiceProtocol {
     /// Get today's check-in for a user
     func getTodayCheckIn(userId: String, groupId: String) async throws -> CheckIn? {
         let dateString = DateUtils.checkInDateString()
-        return try await checkInRepository.getCheckIn(
+        let checkIn = try await checkInRepository.getCheckIn(
             userId: userId,
             groupId: groupId,
             date: dateString
         )
+        
+        // Only return active check-ins (not undone)
+        return checkIn?.isActive == true ? checkIn : nil
     }
     
     /// Get list of members who checked in today
     func getTodayWarriors(groupId: String) async throws -> [(member: GroupMember, checkIn: CheckIn)] {
         let dateString = DateUtils.checkInDateString()
+        
+        print("📅 Getting warriors for date: \(dateString), group: \(groupId)")
         
         // Get all check-ins for today
         let checkIns = try await checkInRepository.getGroupCheckIns(
@@ -122,18 +190,30 @@ class CheckInService: CheckInServiceProtocol {
             date: dateString
         )
         
+        print("📝 Found \(checkIns.count) active check-ins for today")
+        
         // Get member info for each check-in
         var warriors: [(member: GroupMember, checkIn: CheckIn)] = []
         
         for checkIn in checkIns {
+            // Only include active check-ins
+            guard checkIn.isActive else {
+                print("⏭️ Skipping inactive check-in for user: \(checkIn.userId)")
+                continue
+            }
+            
             if let member = try? await groupRepository.getMember(userId: checkIn.userId, in: groupId) {
                 warriors.append((member: member, checkIn: checkIn))
+                print("✅ Added warrior: \(member.user?.displayName ?? checkIn.userId)")
+            } else {
+                print("⚠️ Could not find member for userId: \(checkIn.userId)")
             }
         }
         
         // Sort by check-in time (earliest first)
         warriors.sort { $0.checkIn.checkedInAt < $1.checkIn.checkedInAt }
         
+        print("🎖️ Returning \(warriors.count) warriors")
         return warriors
     }
     

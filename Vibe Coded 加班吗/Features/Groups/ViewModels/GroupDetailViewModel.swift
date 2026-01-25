@@ -22,14 +22,19 @@ class GroupDetailViewModel: ObservableObject {
     
     // Check-in related
     @Published var todayCheckIn: CheckIn?
-    @Published var todayWarriorsCount: Int = 0
+    @Published var todayWarriors: [(member: GroupMember, checkIn: CheckIn)] = []
     @Published var showConfetti: Bool = false
     @Published var successMessage: String?
     @Published var showTodaysWarriors: Bool = false
     
+    // Title change tracking
+    @Published var titleChange: TitleChange?
+    @Published var showTitleCelebration: Bool = false
+    
     private let groupService: GroupServiceProtocol
     private let authService: AuthServiceProtocol
     private let checkInService: CheckInServiceProtocol
+    private let titleService = TitleService()
     
     init(
         group: Group,
@@ -72,6 +77,17 @@ class GroupDetailViewModel: ObservableObject {
         return checkInService.canCheckIn().reason
     }
     
+    var todayWarriorsCount: Int {
+        return todayWarriors.count
+    }
+    
+    // MARK: - Title Methods
+    
+    /// Get the current title for a member
+    func getCurrentTitle(for member: GroupMember) -> Title? {
+        return titleService.getCurrentTitle(for: member)
+    }
+    
     // MARK: - Actions
     
     func loadMembers() async {
@@ -81,9 +97,44 @@ class GroupDetailViewModel: ObservableObject {
         do {
             members = try await groupService.getGroupMembers(groupId: group.id)
             
+            print("🔍 loadMembers - Total members loaded: \(members.count)")
+            print("🔍 Current userId from auth: \(currentUserId ?? "nil")")
+            
+            // Debug: Print all member IDs
+            for member in members {
+                print("🔍 Member - id: \(member.id), userId: \(member.userId), name: \(member.user?.displayName ?? "unknown")")
+            }
+            
             // Find current user's membership
             if let userId = currentUserId {
                 currentMember = members.first { $0.id == userId }
+                
+                if currentMember == nil {
+                    print("⚠️ No member found with id == \(userId)")
+                    // Try finding by userId field instead
+                    currentMember = members.first { $0.userId == userId }
+                    if currentMember != nil {
+                        print("✅ Found member by userId field instead!")
+                    } else {
+                        print("❌ Still no member found by userId field either")
+                    }
+                }
+                
+                // Debug: Print current member stats
+                if let member = currentMember {
+                    print("✅ Current member stats - Streak: \(member.currentStreak), Anti-streak: \(member.currentAntiStreak), Total: \(member.totalCheckIns)")
+                    
+                    // Get and print current title
+                    if let title = getCurrentTitle(for: member) {
+                        print("✅ Current title: \(title.displayName) (threshold: \(title.threshold))")
+                    } else {
+                        print("ℹ️ No title yet (need 3+ streak/anti-streak)")
+                    }
+                } else {
+                    print("❌ currentMember is still nil after search")
+                }
+            } else {
+                print("❌ currentUserId is nil!")
             }
             
             print("✅ Loaded \(members.count) members")
@@ -104,11 +155,10 @@ class GroupDetailViewModel: ObservableObject {
                 groupId: group.id
             )
             
-            // Load today's warriors count
-            let warriors = try await checkInService.getTodayWarriors(groupId: group.id)
-            todayWarriorsCount = warriors.count
+            // Load today's warriors list (count will be computed from this)
+            todayWarriors = try await checkInService.getTodayWarriors(groupId: group.id)
             
-            print("✅ Check-in status loaded. Checked in: \(isCheckedInToday)")
+            print("✅ Check-in status loaded. Checked in: \(isCheckedInToday), Warriors: \(todayWarriorsCount)")
         } catch {
             print("❌ Error loading check-in status: \(error)")
         }
@@ -122,6 +172,10 @@ class GroupDetailViewModel: ObservableObject {
     func performCheckIn() async {
         guard let userId = currentUserId else { return }
         
+        // Capture previous stats for title change detection
+        let previousStreak = currentMember?.currentStreak ?? 0
+        let previousAntiStreak = currentMember?.currentAntiStreak ?? 0
+        
         isLoading = true
         errorMessage = nil
         
@@ -132,7 +186,27 @@ class GroupDetailViewModel: ObservableObject {
             )
             
             todayCheckIn = checkIn
-            todayWarriorsCount += 1
+            
+            // Reload the warriors list (count will update automatically as computed property)
+            todayWarriors = try await checkInService.getTodayWarriors(groupId: group.id)
+            
+            // Reload members to update stats (this updates currentMember)
+            await loadMembers()
+            
+            // Check for title change
+            if let member = currentMember {
+                let change = titleService.checkTitleChange(
+                    previousStreak: previousStreak,
+                    previousAntiStreak: previousAntiStreak,
+                    newStreak: member.currentStreak,
+                    newAntiStreak: member.currentAntiStreak
+                )
+                
+                if let change = change, change.hasChanged {
+                    titleChange = change
+                    showTitleCelebration = change.isUpgrade
+                }
+            }
             
             // Show success animation
             showConfetti = true
@@ -142,9 +216,6 @@ class GroupDetailViewModel: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                 self.successMessage = nil
             }
-            
-            // Reload members to update stats
-            await loadMembers()
             
             print("✅ Check-in successful")
         } catch {
@@ -159,6 +230,10 @@ class GroupDetailViewModel: ObservableObject {
         guard let userId = currentUserId,
               let checkIn = todayCheckIn else { return }
         
+        // Capture previous stats for title change detection
+        let previousStreak = currentMember?.currentStreak ?? 0
+        let previousAntiStreak = currentMember?.currentAntiStreak ?? 0
+        
         isLoading = true
         errorMessage = nil
         
@@ -170,7 +245,27 @@ class GroupDetailViewModel: ObservableObject {
             )
             
             todayCheckIn = nil
-            todayWarriorsCount = max(0, todayWarriorsCount - 1)
+            
+            // Reload the warriors list (count will update automatically as computed property)
+            todayWarriors = try await checkInService.getTodayWarriors(groupId: group.id)
+            
+            // Reload members to update stats
+            await loadMembers()
+            
+            // Check for title change
+            if let member = currentMember {
+                let change = titleService.checkTitleChange(
+                    previousStreak: previousStreak,
+                    previousAntiStreak: previousAntiStreak,
+                    newStreak: member.currentStreak,
+                    newAntiStreak: member.currentAntiStreak
+                )
+                
+                if let change = change, change.hasChanged {
+                    titleChange = change
+                    showTitleCelebration = false // Don't celebrate on downgrade
+                }
+            }
             
             successMessage = "已撤销打卡"
             
@@ -178,9 +273,6 @@ class GroupDetailViewModel: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                 self.successMessage = nil
             }
-            
-            // Reload members to update stats
-            await loadMembers()
             
             print("✅ Check-in undone")
         } catch {

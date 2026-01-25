@@ -143,11 +143,25 @@ struct CreateGroupView: View {
                     .padding(.bottom, 40)
                 }
             }
+            .dismissKeyboardInteractively()
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    hideKeyboard()
+                }
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {
                         dismiss()
+                    }
+                }
+                
+                // Keyboard dismiss button
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") {
+                        hideKeyboard()
                     }
                 }
             }

@@ -76,7 +76,6 @@ class GroupService: GroupServiceProtocol {
             totalCheckIns: 0,
             currentStreak: 0,
             longestStreak: 0,
-            currentAntiStreak: 0,
             lastCheckInDate: nil
         )
         
@@ -115,7 +114,6 @@ class GroupService: GroupServiceProtocol {
             totalCheckIns: 0,
             currentStreak: 0,
             longestStreak: 0,
-            currentAntiStreak: 0,
             lastCheckInDate: nil
         )
         

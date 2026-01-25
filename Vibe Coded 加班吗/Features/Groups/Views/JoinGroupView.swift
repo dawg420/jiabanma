@@ -109,7 +109,20 @@ struct JoinGroupView: View {
                         dismiss()
                     }
                 }
+                
+                // Keyboard dismiss button
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") {
+                        hideKeyboard()
+                    }
+                }
             }
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    hideKeyboard()
+                }
+            )
             .onAppear {
                 isCodeFocused = true
             }

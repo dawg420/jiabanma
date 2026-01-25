@@ -6,7 +6,7 @@ struct CheckIn: Identifiable, Codable {
     var id: String { "\(userId)_\(groupId)_\(date)" }
     let userId: String
     let groupId: String
-    let date: String // YYYY-MM-DD format
+    let date: String
     var checkedInAt: Date
     var undoneAt: Date?
     

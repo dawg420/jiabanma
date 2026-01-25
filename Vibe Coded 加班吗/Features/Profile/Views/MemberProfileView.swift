@@ -14,6 +14,9 @@ struct MemberProfileView: View {
     @StateObject private var viewModel: MemberProfileViewModel
     @Environment(\.dismiss) private var dismiss
     
+    // MARK: - Services
+    private let titleService = TitleService()
+    
     init(member: GroupMember) {
         _viewModel = StateObject(wrappedValue: MemberProfileViewModel(member: member))
     }
@@ -78,8 +81,22 @@ struct MemberProfileView: View {
                 .font(.title2)
                 .fontWeight(.bold)
             
-            // Title Badge (placeholder for Phase 5)
-            // TODO: Add title badge when TitleService is implemented
+            // Current Title Badge
+            if let title = titleService.getCurrentTitle(for: viewModel.member) {
+                AnimatedTitleBadge(title: title, size: .large, style: .filled)
+            }
+            
+            // Milestone Badge (optional)
+            if let milestone = titleService.getMilestoneBadge(for: viewModel.member) {
+                VStack(spacing: 8) {
+                    Text("里程碑成就")
+                        .font(.caption)
+                        .foregroundColor(Constants.Colors.textSecondary)
+                    
+                    TitleBadge(title: milestone, size: .medium, style: .filled)
+                }
+                .padding(.top, 4)
+            }
             
             // Bio
             if let bio = viewModel.bio, !bio.isEmpty {
@@ -188,7 +205,6 @@ struct MemberProfileView: View {
             totalCheckIns: 42,
             currentStreak: 7,
             longestStreak: 15,
-            currentAntiStreak: 0,
             user: User(
                 id: "user1",
                 displayName: "张三",

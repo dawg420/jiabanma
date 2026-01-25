@@ -14,6 +14,7 @@ struct VerifyOTPView: View {
     @ObservedObject var viewModel: AuthViewModel
     @Environment(\.dismiss) var dismiss
     @FocusState private var isFocused: Bool
+    @State private var previousLoadingState = false
     
     var body: some View {
         ZStack {
@@ -118,6 +119,17 @@ struct VerifyOTPView: View {
         }
         .onAppear {
             isFocused = true
+        }
+        .onChange(of: viewModel.isLoading) { oldValue, newValue in
+            // Dismiss keyboard when verification completes successfully
+            if previousLoadingState && !newValue && viewModel.errorMessage == nil {
+                isFocused = false
+            }
+            previousLoadingState = newValue
+        }
+        .onTapGesture {
+            // Dismiss keyboard when tapping outside
+            isFocused = false
         }
     }
 }

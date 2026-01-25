@@ -15,13 +15,58 @@ struct GroupMember: Identifiable, Codable {
     var joinedAt: Date
     var role: MemberRole
     var totalCheckIns: Int
-    var currentStreak: Int
+    var storedStreak: Int // Internal storage for streak calculation
     var longestStreak: Int
-    var currentAntiStreak: Int
     var lastCheckInDate: String?
     
     // Joined from User collection (not stored in Firestore)
     var user: User?
+    
+    /// Computed property: Current valid streak
+    /// Returns 0 if the streak was broken (no check-in yesterday/today)
+    var currentStreak: Int {
+        guard let lastDateStr = lastCheckInDate,
+              let lastDate = DateUtils.dateFromString(lastDateStr) else {
+            // No check-in history - no streak
+            return 0
+        }
+        
+        let todayDateStr = DateUtils.checkInDateString()
+        guard let todayDate = DateUtils.dateFromString(todayDateStr) else {
+            return 0
+        }
+        
+        let calendar = Calendar.current
+        let daysSinceLastCheckIn = calendar.dateComponents([.day], from: lastDate, to: todayDate).day ?? 0
+        
+        // Streak is valid only if last check-in was today or yesterday
+        if daysSinceLastCheckIn <= 1 {
+            return storedStreak
+        } else {
+            return 0
+        }
+    }
+    
+    /// Computed property: Days since last check-in
+    /// Returns 0 if checked in today, otherwise days elapsed
+    var currentAntiStreak: Int {
+        guard let lastDateStr = lastCheckInDate,
+              let lastDate = DateUtils.dateFromString(lastDateStr) else {
+            // No check-in history - return days since joined
+            let calendar = Calendar.current
+            let daysSinceJoined = calendar.dateComponents([.day], from: joinedAt, to: Date()).day ?? 0
+            return max(0, daysSinceJoined)
+        }
+        
+        let todayDateStr = DateUtils.checkInDateString()
+        guard let todayDate = DateUtils.dateFromString(todayDateStr) else {
+            return 0
+        }
+        
+        let calendar = Calendar.current
+        let daysSinceLastCheckIn = calendar.dateComponents([.day], from: lastDate, to: todayDate).day ?? 0
+        return max(0, daysSinceLastCheckIn)
+    }
     
     /// Member role in group
     enum MemberRole: String, Codable {
@@ -43,7 +88,6 @@ struct GroupMember: Identifiable, Codable {
         totalCheckIns: Int = 0,
         currentStreak: Int = 0,
         longestStreak: Int = 0,
-        currentAntiStreak: Int = 0,
         lastCheckInDate: String? = nil,
         user: User? = nil
     ) {
@@ -53,9 +97,8 @@ struct GroupMember: Identifiable, Codable {
         self.joinedAt = joinedAt
         self.role = role
         self.totalCheckIns = totalCheckIns
-        self.currentStreak = currentStreak
+        self.storedStreak = currentStreak // Store the raw streak value
         self.longestStreak = longestStreak
-        self.currentAntiStreak = currentAntiStreak
         self.lastCheckInDate = lastCheckInDate
         self.user = user
     }
@@ -67,9 +110,8 @@ struct GroupMember: Identifiable, Codable {
         case joinedAt
         case role
         case totalCheckIns
-        case currentStreak
+        case storedStreak = "currentStreak" // Map to "currentStreak" in Firestore
         case longestStreak
-        case currentAntiStreak
         case lastCheckInDate
     }
     
@@ -81,9 +123,8 @@ struct GroupMember: Identifiable, Codable {
             "joinedAt": joinedAt,
             "role": role.rawValue,
             "totalCheckIns": totalCheckIns,
-            "currentStreak": currentStreak,
-            "longestStreak": longestStreak,
-            "currentAntiStreak": currentAntiStreak
+            "currentStreak": storedStreak, // Save as "currentStreak" in Firestore
+            "longestStreak": longestStreak
         ]
         
         if let lastCheckInDate = lastCheckInDate {

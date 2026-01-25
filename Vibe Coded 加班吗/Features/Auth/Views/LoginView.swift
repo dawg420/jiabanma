@@ -99,7 +99,15 @@ private struct LoginViewContent: View {
                 }
                 .onTapGesture {
                     // Dismiss keyboard when tapping outside
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    hideKeyboard()
+                }
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") {
+                        hideKeyboard()
+                    }
                 }
             }
             .navigationDestination(isPresented: $viewModel.showOTPView) {

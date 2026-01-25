@@ -13,6 +13,9 @@ struct LeaderboardRow: View {
     let isCurrentUser: Bool
     let onTap: () -> Void
     
+    // MARK: - Services
+    private let titleService = TitleService()
+    
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
@@ -24,13 +27,14 @@ struct LeaderboardRow: View {
                 
                 // User Info
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(rankedMember.member.user?.displayName ?? "Unknown")
-                            .font(.headline)
-                            .foregroundColor(isCurrentUser ? Constants.Colors.primary : Constants.Colors.textPrimary)
-                        
-                        // Title Badge (if available)
-                        // TODO: Add title badge when TitleService is implemented
+                    // Name and Title Badge
+                    Text(rankedMember.member.user?.displayName ?? "Unknown")
+                        .font(.headline)
+                        .foregroundColor(isCurrentUser ? Constants.Colors.primary : Constants.Colors.textPrimary)
+                    
+                    // Title Badge
+                    if let title = titleService.getCurrentTitle(for: rankedMember.member) {
+                        TitleBadge(title: title, size: .small, style: .filled)
                     }
                     
                     Text(scoreText)

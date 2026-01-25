@@ -8,7 +8,9 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
-			<array/>
+			<array>
+				<string>app-1-181197709637-ios-b3d366243393a661b75e2c</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeRole</key>

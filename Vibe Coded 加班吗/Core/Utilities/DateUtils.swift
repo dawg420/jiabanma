@@ -12,22 +12,6 @@ enum DateUtils {
     
     // MARK: - Date Formatters
     
-    /// ISO 8601 date string formatter (YYYY-MM-DD)
-    static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
-        return formatter
-    }()
-    
-    /// Time formatter (HH:mm)
-    static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
-        return formatter
-    }()
-    
     /// Full date time formatter
     static let fullDateTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -211,5 +195,101 @@ enum DateUtils {
         }
         
         return dates
+    }
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone.current
+        return formatter
+    }()
+    
+    /// Time formatter for display
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        formatter.timeZone = TimeZone.current
+        return formatter
+    }()
+    
+    // MARK: - Check-In Date Logic
+    
+    /// Get the check-in date string for the current moment
+    /// For check-ins between midnight and endHour (e.g., 3 AM), returns previous day's date
+    /// This is because check-in window spans across midnight
+    static func checkInDateString() -> String {
+        let now = Date()
+        let calendar = Calendar.current
+        let hour = calendar.component(.hour, from: now)
+        
+        // If it's after midnight but before endHour, this counts as yesterday's check-in
+        if hour < Constants.CheckIn.endHour {
+            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now) else {
+                return dateFormatter.string(from: now)
+            }
+            return dateFormatter.string(from: yesterday)
+        }
+        
+        return dateFormatter.string(from: now)
+    }
+    
+    /// Convert a date string (YYYY-MM-DD) to a Date object
+    static func dateFromString(_ dateString: String) -> Date? {
+        return dateFormatter.date(from: dateString)
+    }
+    
+    /// Convert a Date to a date string (YYYY-MM-DD)
+    static func stringFromDate(_ date: Date) -> String {
+        return dateFormatter.string(from: date)
+    }
+    
+    // MARK: - Check-In Window Validation
+    
+    /// Check if current time is within check-in window
+    /// Window is from startHour (e.g., 18:00) to endHour next day (e.g., 03:00)
+    static func isWithinCheckInWindow() -> Bool {
+        let now = Date()
+        let calendar = Calendar.current
+        let hour = calendar.component(.hour, from: now)
+        
+        let startHour = Constants.CheckIn.startHour
+        let endHour = Constants.CheckIn.endHour
+        
+        // If start hour is greater than end hour, window spans midnight
+        if startHour > endHour {
+            // Can check in if: hour >= startHour OR hour < endHour
+            return hour >= startHour || hour < endHour
+        } else {
+            // Normal window within same day
+            return hour >= startHour && hour < endHour
+        }
+    }
+    
+    // MARK: - Undo Logic
+    
+    /// Check if a check-in can be undone (within time limit)
+    static func canUndo(checkInTime: Date) -> Bool {
+        let now = Date()
+        let timeSinceCheckIn = now.timeIntervalSince(checkInTime)
+        let undoTimeLimit = TimeInterval(Constants.CheckIn.undoTimeLimit * 60) // Convert minutes to seconds
+        
+        return timeSinceCheckIn <= undoTimeLimit
+    }
+    
+    // MARK: - Display Formatting
+    
+    /// Get a relative date string (今天, 昨天, etc.)
+    static func relativeDate(from date: Date) -> String {
+        let calendar = Calendar.current
+        
+        if calendar.isDateInToday(date) {
+            return "今天"
+        } else if calendar.isDateInYesterday(date) {
+            return "昨天"
+        } else if calendar.isDateInTomorrow(date) {
+            return "明天"
+        } else {
+            return displayDate(from: date)
+        }
     }
 }
