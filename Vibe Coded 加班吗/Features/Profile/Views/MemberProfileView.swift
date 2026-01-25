@@ -202,9 +202,6 @@ struct MemberProfileView: View {
             id: "1",
             userId: "user1",
             groupId: "group1",
-            totalCheckIns: 42,
-            currentStreak: 7,
-            longestStreak: 15,
             user: User(
                 id: "user1",
                 displayName: "张三",

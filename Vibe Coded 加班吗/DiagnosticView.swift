@@ -2,7 +2,8 @@
 //  DiagnosticView.swift
 //  加班吗 (Jiābān Ma)
 //
-//  Temporary diagnostic view for debugging group issues
+//  Temporary diagnostic view for debugging
+//  Updated: Stack-based check-in system
 //
 
 import SwiftUI
@@ -69,6 +70,7 @@ struct DiagnosticView: View {
         logs.removeAll()
         
         addLog("Starting diagnostics...")
+        addLog("📦 Database Structure: Groups → Members → CheckIns")
         
         // 1. Check authentication
         guard let currentUser = authService.currentUser else {
@@ -80,7 +82,7 @@ struct DiagnosticView: View {
         
         let db = Firestore.firestore()
         
-        // 2. Check groups collection exists
+        // 2. Check groups collection
         addLog("\n📁 Checking groups collection...")
         do {
             let groupsSnapshot = try await db.collection("groups").limit(to: 5).getDocuments()
@@ -94,22 +96,51 @@ struct DiagnosticView: View {
                 addLog("   - \(name) (Code: \(inviteCode), Members: \(memberCount))")
                 
                 // 3. Check members subcollection
-                addLog("     Checking members...")
+                addLog("     📂 Checking members...")
                 let membersSnapshot = try await doc.reference.collection("members").getDocuments()
-                addLog("     Found \(membersSnapshot.documents.count) members:")
+                addLog("     Found \(membersSnapshot.documents.count) members")
+                
                 for memberDoc in membersSnapshot.documents {
                     let memberData = memberDoc.data()
                     let userId = memberData["userId"] as? String ?? "Unknown"
                     let role = memberData["role"] as? String ?? "Unknown"
-                    addLog("       - User: \(userId) (Role: \(role))")
-                    addLog("         Doc ID: \(memberDoc.documentID)")
+                    addLog("       👤 User: \(userId) (Role: \(role))")
+                    
+                    // 4. Check checkIns subcollection for this member
+                    let checkInsSnapshot = try await memberDoc.reference.collection("checkIns")
+                        .order(by: "date", descending: true)
+                        .limit(to: 5)
+                        .getDocuments()
+                    
+                    addLog("       📋 CheckIns: \(checkInsSnapshot.documents.count) (showing latest 5)")
+                    
+                    for checkInDoc in checkInsSnapshot.documents {
+                        let checkInData = checkInDoc.data()
+                        let date = checkInData["date"] as? String ?? checkInDoc.documentID
+                        addLog("         - \(date)")
+                    }
+                    
+                    // 5. Test computed stats
+                    let allCheckIns = try await memberDoc.reference.collection("checkIns").getDocuments()
+                    let checkIns: [CheckIn] = allCheckIns.documents.compactMap { doc in
+                        guard let data = doc.data() as? [String: Any] else { return nil }
+                        return CheckIn.from(data: data, documentId: doc.documentID)
+                    }
+                    
+                    addLog("       📊 Computed Stats:")
+                    addLog("         Total: \(checkIns.count)")
+                    addLog("         Current Streak: \(checkIns.currentStreak)")
+                    addLog("         Longest Streak: \(checkIns.longestStreak)")
+                    
+                    let joinedAt = (memberData["joinedAt"] as? Timestamp)?.dateValue() ?? Date()
+                    addLog("         Anti-Streak: \(checkIns.currentAntiStreak(joinedAt: joinedAt))")
                 }
             }
         } catch {
             addLog("❌ ERROR reading groups: \(error.localizedDescription)")
         }
         
-        // 4. Test getUserGroups query
+        // 6. Test getUserGroups query
         addLog("\n🔍 Testing getUserGroups query...")
         do {
             let membershipQuery = db.collectionGroup("members")
@@ -121,36 +152,14 @@ struct DiagnosticView: View {
             for doc in snapshot.documents {
                 addLog("   Path: \(doc.reference.path)")
                 let pathComponents = doc.reference.path.components(separatedBy: "/")
-                if pathComponents.count >= 2 {
-                    let groupId = pathComponents[1]
+                if let groupsIndex = pathComponents.firstIndex(of: "groups"),
+                   groupsIndex + 1 < pathComponents.count {
+                    let groupId = pathComponents[groupsIndex + 1]
                     addLog("   Group ID: \(groupId)")
                 }
             }
         } catch {
             addLog("❌ ERROR in getUserGroups query: \(error.localizedDescription)")
-        }
-        
-        // 5. Test invite code lookup
-        addLog("\n🎯 Testing invite code lookup...")
-        do {
-            let testCodes = try await db.collection("groups").limit(to: 1).getDocuments()
-            if let firstGroup = testCodes.documents.first,
-               let inviteCode = firstGroup.data()["inviteCode"] as? String {
-                addLog("Testing with code: \(inviteCode)")
-                
-                let codeSnapshot = try await db.collection("groups")
-                    .whereField("inviteCode", isEqualTo: inviteCode)
-                    .limit(to: 1)
-                    .getDocuments()
-                
-                if codeSnapshot.documents.isEmpty {
-                    addLog("❌ ERROR: Invite code query returned no results!")
-                } else {
-                    addLog("✅ Invite code query successful")
-                }
-            }
-        } catch {
-            addLog("❌ ERROR testing invite code: \(error.localizedDescription)")
         }
         
         addLog("\n✅ Diagnostics complete!")

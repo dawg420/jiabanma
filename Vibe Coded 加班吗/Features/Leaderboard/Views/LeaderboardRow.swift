@@ -167,9 +167,6 @@ struct LeaderboardRow: View {
                     id: "1",
                     userId: "user1",
                     groupId: "group1",
-                    totalCheckIns: 42,
-                    currentStreak: 7,
-                    longestStreak: 10,
                     user: User(
                         id: "user1",
                         displayName: "张三",
@@ -190,9 +187,6 @@ struct LeaderboardRow: View {
                     id: "2",
                     userId: "user2",
                     groupId: "group1",
-                    totalCheckIns: 35,
-                    currentStreak: 5,
-                    longestStreak: 8,
                     user: User(
                         id: "user2",
                         displayName: "李四",
@@ -213,9 +207,6 @@ struct LeaderboardRow: View {
                     id: "3",
                     userId: "user3",
                     groupId: "group1",
-                    totalCheckIns: 28,
-                    currentStreak: 3,
-                    longestStreak: 6,
                     user: User(
                         id: "user3",
                         displayName: "王五",
@@ -236,9 +227,6 @@ struct LeaderboardRow: View {
                     id: "4",
                     userId: "user4",
                     groupId: "group1",
-                    totalCheckIns: 20,
-                    currentStreak: 2,
-                    longestStreak: 5,
                     user: User(
                         id: "user4",
                         displayName: "赵六",

@@ -3,6 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 22/1/26.
+//  Updated: Stack-based check-in system
 //
 
 import Foundation
@@ -61,7 +62,7 @@ class GroupDetailViewModel: ObservableObject {
     }
     
     var isCheckedInToday: Bool {
-        return todayCheckIn?.isActive ?? false
+        return todayCheckIn != nil
     }
     
     var canCheckIn: Bool {
@@ -83,7 +84,7 @@ class GroupDetailViewModel: ObservableObject {
     
     // MARK: - Title Methods
     
-    /// Get the current title for a member
+    /// Get the current title for a member (computed from their check-in stack)
     func getCurrentTitle(for member: GroupMember) -> Title? {
         return titleService.getCurrentTitle(for: member)
     }
@@ -100,27 +101,16 @@ class GroupDetailViewModel: ObservableObject {
             print("🔍 loadMembers - Total members loaded: \(members.count)")
             print("🔍 Current userId from auth: \(currentUserId ?? "nil")")
             
-            // Debug: Print all member IDs
+            // Debug: Print all member IDs and their stats
             for member in members {
                 print("🔍 Member - id: \(member.id), userId: \(member.userId), name: \(member.user?.displayName ?? "unknown")")
+                print("   Check-ins: \(member.totalCheckIns), Streak: \(member.currentStreak), AntiStreak: \(member.currentAntiStreak)")
             }
             
             // Find current user's membership
             if let userId = currentUserId {
-                currentMember = members.first { $0.id == userId }
+                currentMember = members.first { $0.id == userId || $0.userId == userId }
                 
-                if currentMember == nil {
-                    print("⚠️ No member found with id == \(userId)")
-                    // Try finding by userId field instead
-                    currentMember = members.first { $0.userId == userId }
-                    if currentMember != nil {
-                        print("✅ Found member by userId field instead!")
-                    } else {
-                        print("❌ Still no member found by userId field either")
-                    }
-                }
-                
-                // Debug: Print current member stats
                 if let member = currentMember {
                     print("✅ Current member stats - Streak: \(member.currentStreak), Anti-streak: \(member.currentAntiStreak), Total: \(member.totalCheckIns)")
                     
@@ -131,7 +121,7 @@ class GroupDetailViewModel: ObservableObject {
                         print("ℹ️ No title yet (need 3+ streak/anti-streak)")
                     }
                 } else {
-                    print("❌ currentMember is still nil after search")
+                    print("❌ currentMember is nil")
                 }
             } else {
                 print("❌ currentUserId is nil!")
@@ -155,7 +145,7 @@ class GroupDetailViewModel: ObservableObject {
                 groupId: group.id
             )
             
-            // Load today's warriors list (count will be computed from this)
+            // Load today's warriors list
             todayWarriors = try await checkInService.getTodayWarriors(groupId: group.id)
             
             print("✅ Check-in status loaded. Checked in: \(isCheckedInToday), Warriors: \(todayWarriorsCount)")
@@ -187,11 +177,11 @@ class GroupDetailViewModel: ObservableObject {
             
             todayCheckIn = checkIn
             
-            // Reload the warriors list (count will update automatically as computed property)
-            todayWarriors = try await checkInService.getTodayWarriors(groupId: group.id)
-            
-            // Reload members to update stats (this updates currentMember)
+            // Reload members to update stats (check-in stack is updated)
             await loadMembers()
+            
+            // Reload the warriors list
+            todayWarriors = try await checkInService.getTodayWarriors(groupId: group.id)
             
             // Check for title change
             if let member = currentMember {
@@ -246,11 +236,11 @@ class GroupDetailViewModel: ObservableObject {
             
             todayCheckIn = nil
             
-            // Reload the warriors list (count will update automatically as computed property)
-            todayWarriors = try await checkInService.getTodayWarriors(groupId: group.id)
-            
-            // Reload members to update stats
+            // Reload members to update stats (check-in stack is updated)
             await loadMembers()
+            
+            // Reload the warriors list
+            todayWarriors = try await checkInService.getTodayWarriors(groupId: group.id)
             
             // Check for title change
             if let member = currentMember {

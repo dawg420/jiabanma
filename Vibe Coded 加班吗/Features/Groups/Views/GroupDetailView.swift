@@ -201,7 +201,7 @@ struct GroupDetailView: View {
             }
             
             // Check-in info
-            if let checkIn = viewModel.todayCheckIn, checkIn.isActive {
+            if let checkIn = viewModel.todayCheckIn {
                 Text("打卡时间：\(DateUtils.displayTime(from: checkIn.checkedInAt))")
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
@@ -520,14 +520,10 @@ struct MemberRow: View {
     var body: some View {
         HStack(spacing: 12) {
             // Avatar
-            Circle()
-                .fill(Constants.Colors.primary.opacity(0.2))
-                .frame(width: 44, height: 44)
-                .overlay(
-                    Text(member.user?.displayName.prefix(1).uppercased() ?? "?")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(Constants.Colors.primary)
-                )
+            UserAvatarView(
+                user: member.user,
+                size: 44
+            )
             
             // Info
             VStack(alignment: .leading, spacing: 4) {

@@ -19,7 +19,7 @@ protocol StorageServiceProtocol {
 class FirebaseStorageService: StorageServiceProtocol {
     
     private let storage = Storage.storage()
-    private let maxImageSize: CGFloat = 512 // Maximum dimension for avatar
+    private let maxImageSize: CGFloat = 480 // Maximum dimension for avatar
     
     /// Upload user avatar to Firebase Storage
     /// - Parameters:

@@ -3,6 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 23/1/26.
+//  Updated: Stack-based check-in system
 //
 
 import Foundation
@@ -21,16 +22,19 @@ class MemberProfileViewModel: ObservableObject {
     
     // MARK: - Private Properties
     
-    private let checkInRepository: CheckInRepositoryProtocol
+    private let groupRepository: GroupRepositoryProtocol
     
     // MARK: - Initialization
     
     init(
         member: GroupMember,
-        checkInRepository: CheckInRepositoryProtocol? = nil
+        groupRepository: GroupRepositoryProtocol? = nil
     ) {
         self.member = member
-        self.checkInRepository = checkInRepository ?? FirebaseCheckInRepository()
+        self.groupRepository = groupRepository ?? FirebaseGroupRepository()
+        
+        // Extract check-in dates from member's check-in stack
+        self.checkInDates = Set(member.checkIns.map { $0.date })
     }
     
     // MARK: - Public Methods
@@ -40,23 +44,27 @@ class MemberProfileViewModel: ObservableObject {
         errorMessage = nil
         
         do {
-            // Fetch check-ins for the last 90 days (approximately 3 months)
-            let calendar = Calendar.current
-            let endDate = Date()
-            guard let startDate = calendar.date(byAdding: .day, value: -90, to: endDate) else {
-                isLoading = false
-                return
-            }
-            
-            let checkIns = try await checkInRepository.getUserCheckIns(
+            // Reload member with full check-in stack
+            if let updatedMember = try await groupRepository.getMember(
                 userId: member.userId,
-                groupId: member.groupId,
-                startDate: startDate,
-                endDate: endDate
-            )
-            
-            // Extract active check-in dates
-            checkInDates = Set(checkIns.filter { $0.isActive }.map { $0.date })
+                in: member.groupId,
+                loadCheckIns: true
+            ) {
+                member = updatedMember
+                
+                // Preserve user info
+                if member.user == nil {
+                    let userRepo = FirebaseUserRepository()
+                    if let user = try? await userRepo.getUser(id: member.userId) {
+                        member.user = user
+                    }
+                }
+                
+                // Extract all check-in dates
+                checkInDates = Set(member.checkIns.map { $0.date })
+                
+                print("✅ Loaded \(checkInDates.count) check-in dates for profile")
+            }
             
             isLoading = false
         } catch {

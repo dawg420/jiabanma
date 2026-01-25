@@ -3,6 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 22/1/26.
+//  Updated: Stack-based check-in system - simplified member data
 //
 
 import Foundation
@@ -66,17 +67,13 @@ class GroupService: GroupServiceProtocol {
         
         try await groupRepository.createGroup(group)
         
-        // Add creator as admin member
+        // Add creator as admin member (minimal data - no stored stats)
         let member = GroupMember(
-            id: UUID().uuidString,
+            id: createdBy,
             userId: createdBy,
             groupId: group.id,
             joinedAt: Date(),
-            role: GroupMember.MemberRole.admin,
-            totalCheckIns: 0,
-            currentStreak: 0,
-            longestStreak: 0,
-            lastCheckInDate: nil
+            role: .admin
         )
         
         try await groupRepository.addMember(member, to: group.id)
@@ -96,7 +93,7 @@ class GroupService: GroupServiceProtocol {
         }
         
         // Check if already a member
-        if let _ = try await groupRepository.getMember(userId: userId, in: group.id) {
+        if let _ = try await groupRepository.getMember(userId: userId, in: group.id, loadCheckIns: false) {
             throw NSError(
                 domain: "GroupService",
                 code: 400,
@@ -104,17 +101,13 @@ class GroupService: GroupServiceProtocol {
             )
         }
         
-        // Add as regular member
+        // Add as regular member (minimal data - no stored stats)
         let member = GroupMember(
-            id: UUID().uuidString,
+            id: userId,
             userId: userId,
             groupId: group.id,
             joinedAt: Date(),
-            role: GroupMember.MemberRole.member,
-            totalCheckIns: 0,
-            currentStreak: 0,
-            longestStreak: 0,
-            lastCheckInDate: nil
+            role: .member
         )
         
         try await groupRepository.addMember(member, to: group.id)
@@ -124,8 +117,8 @@ class GroupService: GroupServiceProtocol {
     }
     
     func leaveGroup(groupId: String, userId: String) async throws {
-        // Check if user is admin
-        guard let member = try await groupRepository.getMember(userId: userId, in: groupId) else {
+        // Check if user is a member
+        guard let member = try await groupRepository.getMember(userId: userId, in: groupId, loadCheckIns: false) else {
             throw NSError(
                 domain: "GroupService",
                 code: 404,
@@ -143,24 +136,24 @@ class GroupService: GroupServiceProtocol {
         }
         
         // If admin and only member, delete group
-        if member.role == GroupMember.MemberRole.admin && group.memberCount <= 1 {
+        if member.role == .admin && group.memberCount <= 1 {
             try await deleteGroup(id: groupId, userId: userId)
             return
         }
         
         // If admin and not last member, transfer ownership
-        if member.role == GroupMember.MemberRole.admin {
-            // Get all members
-            let members = try await groupRepository.getGroupMembers(groupId: groupId)
+        if member.role == .admin {
+            // Get all members (without loading check-ins for efficiency)
+            let members = try await groupRepository.getGroupMembers(groupId: groupId, loadCheckIns: false)
             // Find first non-admin member
-            if let newAdmin = members.first(where: { $0.userId != userId }) {
-                var updatedAdmin = newAdmin
-                updatedAdmin.role = GroupMember.MemberRole.admin
-                try await groupRepository.updateMember(updatedAdmin, in: groupId)
+            if var newAdmin = members.first(where: { $0.userId != userId }) {
+                newAdmin.role = .admin
+                // Update the new admin (just need to update role)
+                try await groupRepository.addMember(newAdmin, to: groupId)
             }
         }
         
-        // Remove member
+        // Remove member (this also deletes their check-ins subcollection)
         try await groupRepository.removeMember(userId: userId, from: groupId)
         
         print("✅ User \(userId) left group: \(group.name)")
@@ -172,8 +165,8 @@ class GroupService: GroupServiceProtocol {
     
     func deleteGroup(id: String, userId: String) async throws {
         // Check if user is admin
-        guard let member = try await groupRepository.getMember(userId: userId, in: id),
-              member.role == GroupMember.MemberRole.admin else {
+        guard let member = try await groupRepository.getMember(userId: userId, in: id, loadCheckIns: false),
+              member.role == .admin else {
             throw NSError(
                 domain: "GroupService",
                 code: 403,
@@ -190,18 +183,16 @@ class GroupService: GroupServiceProtocol {
     }
     
     func getGroupMembers(groupId: String) async throws -> [GroupMember] {
-        let members = try await groupRepository.getGroupMembers(groupId: groupId)
+        var members = try await groupRepository.getGroupMembers(groupId: groupId, loadCheckIns: true)
         
         // Fetch user info for each member
-        var membersWithUsers: [GroupMember] = []
-        for var member in members {
-            if let user = try await userRepository.getUser(id: member.userId) {
-                member.user = user
+        for i in 0..<members.count {
+            if let user = try await userRepository.getUser(id: members[i].userId) {
+                members[i].user = user
             }
-            membersWithUsers.append(member)
         }
         
-        return membersWithUsers
+        return members
     }
     
     // MARK: - Helper Methods

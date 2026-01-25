@@ -3,6 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 22/1/26.
+//  Updated: Stack-based check-in system
 //
 
 import SwiftUI
@@ -139,14 +140,10 @@ struct WarriorRow: View {
             }
             
             // User avatar
-            Circle()
-                .fill(Constants.Colors.primary.opacity(0.2))
-                .frame(width: 44, height: 44)
-                .overlay(
-                    Text(member.user?.displayName.prefix(1).uppercased() ?? "?")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(Constants.Colors.primary)
-                )
+            UserAvatarView(
+                user: member.user,
+                size: 44
+            )
             
             // User info
             VStack(alignment: .leading, spacing: 4) {
@@ -161,9 +158,18 @@ struct WarriorRow: View {
                     }
                 }
                 
-                Text(DateUtils.displayTime(from: checkIn.checkedInAt))
-                    .font(.system(size: 13))
-                    .foregroundColor(.secondary)
+                HStack(spacing: 4) {
+                    Text(DateUtils.displayTime(from: checkIn.checkedInAt))
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                    
+                    // Show streak if > 0
+                    if member.currentStreak > 1 {
+                        Text("🔥\(member.currentStreak)")
+                            .font(.system(size: 12))
+                            .foregroundColor(Constants.Colors.primary)
+                    }
+                }
             }
             
             Spacer()

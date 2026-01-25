@@ -13,7 +13,6 @@ struct LeaderboardView: View {
     
     @StateObject private var viewModel: LeaderboardViewModel
     @State private var selectedMember: GroupMember?
-    @State private var showMemberProfile = false
     
     init(groupId: String, currentUserId: String) {
         _viewModel = StateObject(wrappedValue: LeaderboardViewModel(
@@ -49,10 +48,8 @@ struct LeaderboardView: View {
         .refreshable {
             await viewModel.refresh()
         }
-        .sheet(isPresented: $showMemberProfile) {
-            if let member = selectedMember {
-                MemberProfileView(member: member)
-            }
+        .sheet(item: $selectedMember) { member in
+            MemberProfileView(member: member)
         }
     }
     
@@ -84,7 +81,6 @@ struct LeaderboardView: View {
                         isCurrentUser: viewModel.isCurrentUser(rankedMember.member),
                         onTap: {
                             selectedMember = rankedMember.member
-                            showMemberProfile = true
                         }
                     )
                     .padding(.horizontal)

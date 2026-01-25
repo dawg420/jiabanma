@@ -3,6 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 23/1/26.
+//  Updated: Stack-based check-in system - uses computed stats
 //
 
 import Foundation
@@ -67,6 +68,7 @@ struct RankedMember: Identifiable {
 }
 
 /// Implementation of leaderboard service
+/// Uses computed stats from member's check-in stack
 class LeaderboardService: LeaderboardServiceProtocol {
     
     private let groupRepository: GroupRepositoryProtocol
@@ -78,10 +80,20 @@ class LeaderboardService: LeaderboardServiceProtocol {
     // MARK: - Leaderboard Operations
     
     func getLeaderboard(groupId: String, type: LeaderboardType) async throws -> [RankedMember] {
-        // Fetch all members in the group with user data
-        var members = try await groupRepository.getGroupMembers(groupId: groupId)
+        // Fetch all members with their check-in stacks
+        var members = try await groupRepository.getGroupMembers(groupId: groupId, loadCheckIns: true)
         
-        // Sort based on leaderboard type
+        // Load user data for each member
+        let userRepo = FirebaseUserRepository()
+        for i in 0..<members.count {
+            if members[i].user == nil {
+                if let user = try? await userRepo.getUser(id: members[i].userId) {
+                    members[i].user = user
+                }
+            }
+        }
+        
+        // Sort based on leaderboard type (stats are computed from check-in stack)
         members = sortMembers(members, by: type)
         
         // Assign ranks
@@ -142,7 +154,7 @@ class LeaderboardService: LeaderboardServiceProtocol {
             if let prevScore = previousScore, score == prevScore {
                 // Keep the same rank as previous
             } else {
-                currentRank = index + 1
+                currentRank = rankedMembers.count + 1
             }
             
             let rankedMember = RankedMember(

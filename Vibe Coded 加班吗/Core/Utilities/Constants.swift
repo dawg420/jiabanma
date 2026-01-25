@@ -3,6 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 22/1/26.
+//  Updated: Removed top-level checkInsCollection (now nested under members)
 //
 
 import SwiftUI
@@ -102,16 +103,18 @@ enum Constants {
         static let usersCollection = "users"
         static let groupsCollection = "groups"
         static let membersSubcollection = "members"
-        static let checkInsCollection = "checkIns"
+        // Note: checkIns is now a subcollection under each member
+        // Path: groups/{groupId}/members/{userId}/checkIns/{date}
+        static let checkInsSubcollection = "checkIns"
     }
     
     // MARK: - Check-In Settings
     enum CheckIn {
         /// Check-in window start hour (24-hour format)
-        static let startHour = 8 // 6:00 PM
+        static let startHour = 8 // 8:00 AM
         
         /// Check-in window end hour (24-hour format, next day)
-        static let endHour = 1 // 3:00 AM
+        static let endHour = 1 // 1:00 AM
         
         /// Undo time limit in minutes
         static let undoTimeLimit = 30

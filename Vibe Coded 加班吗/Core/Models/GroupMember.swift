@@ -3,69 +3,58 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 22/1/26.
+//  Updated: Stack-based check-in system - no stored streaks
 //
 
 import Foundation
 
 /// Group member model
+/// Streaks are COMPUTED from the check-in stack, not stored
 struct GroupMember: Identifiable, Codable {
     let id: String // Document ID in Firestore (same as userId)
     let userId: String // User ID reference
     let groupId: String // Group ID reference
     var joinedAt: Date
     var role: MemberRole
-    var totalCheckIns: Int
-    var storedStreak: Int // Internal storage for streak calculation
-    var longestStreak: Int
-    var lastCheckInDate: String?
+    
+    // Check-in stack - loaded separately, not stored in member document
+    // This is populated by the repository when fetching members
+    var checkIns: [CheckIn] = []
     
     // Joined from User collection (not stored in Firestore)
     var user: User?
     
-    /// Computed property: Current valid streak
-    /// Returns 0 if the streak was broken (no check-in yesterday/today)
-    var currentStreak: Int {
-        guard let lastDateStr = lastCheckInDate,
-              let lastDate = DateUtils.dateFromString(lastDateStr) else {
-            // No check-in history - no streak
-            return 0
-        }
-        
-        let todayDateStr = DateUtils.checkInDateString()
-        guard let todayDate = DateUtils.dateFromString(todayDateStr) else {
-            return 0
-        }
-        
-        let calendar = Calendar.current
-        let daysSinceLastCheckIn = calendar.dateComponents([.day], from: lastDate, to: todayDate).day ?? 0
-        
-        // Streak is valid only if last check-in was today or yesterday
-        if daysSinceLastCheckIn <= 1 {
-            return storedStreak
-        } else {
-            return 0
-        }
+    // MARK: - Computed Properties (from check-in stack)
+    
+    /// Total number of check-ins
+    var totalCheckIns: Int {
+        return checkIns.count
     }
     
-    /// Computed property: Days since last check-in
-    /// Returns 0 if checked in today, otherwise days elapsed
+    /// Current streak - consecutive days at top of stack if within 1 day of today
+    var currentStreak: Int {
+        return checkIns.currentStreak
+    }
+    
+    /// Longest streak ever achieved
+    var longestStreak: Int {
+        return checkIns.longestStreak
+    }
+    
+    /// Current anti-streak - days since last check-in
     var currentAntiStreak: Int {
-        guard let lastDateStr = lastCheckInDate,
-              let lastDate = DateUtils.dateFromString(lastDateStr) else {
-            // No check-in history - return days since joined
-            let calendar = Calendar.current
-            let daysSinceJoined = calendar.dateComponents([.day], from: joinedAt, to: Date()).day ?? 0
-            return max(0, daysSinceJoined)
-        }
-        
-        let todayDateStr = DateUtils.checkInDateString()
-        guard let todayDate = DateUtils.dateFromString(todayDateStr) else {
-            return 0
-        }
-        
-        let calendar = Calendar.current
-        let daysSinceLastCheckIn = calendar.dateComponents([.day], from: lastDate, to: todayDate).day ?? 0
-        return max(0, daysSinceLastCheckIn)
+        return checkIns.currentAntiStreak(joinedAt: joinedAt)
+    }
+    
+    /// Last check-in date (top of stack)
+    var lastCheckInDate: String? {
+        return checkIns.top?.date
+    }
+    
+    /// Check if member has checked in today
+    var hasCheckedInToday: Bool {
+        let todayStr = DateUtils.checkInDateString()
+        return checkIns.contains { $0.date == todayStr }
     }
     
     /// Member role in group
@@ -85,10 +74,7 @@ struct GroupMember: Identifiable, Codable {
         groupId: String,
         joinedAt: Date = Date(),
         role: MemberRole = .member,
-        totalCheckIns: Int = 0,
-        currentStreak: Int = 0,
-        longestStreak: Int = 0,
-        lastCheckInDate: String? = nil,
+        checkIns: [CheckIn] = [],
         user: User? = nil
     ) {
         self.id = id
@@ -96,12 +82,11 @@ struct GroupMember: Identifiable, Codable {
         self.groupId = groupId
         self.joinedAt = joinedAt
         self.role = role
-        self.totalCheckIns = totalCheckIns
-        self.storedStreak = currentStreak // Store the raw streak value
-        self.longestStreak = longestStreak
-        self.lastCheckInDate = lastCheckInDate
+        self.checkIns = checkIns
         self.user = user
     }
+    
+    // MARK: - Codable
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -109,28 +94,58 @@ struct GroupMember: Identifiable, Codable {
         case groupId
         case joinedAt
         case role
-        case totalCheckIns
-        case storedStreak = "currentStreak" // Map to "currentStreak" in Firestore
-        case longestStreak
-        case lastCheckInDate
+        // Note: checkIns and user are NOT encoded/decoded from Firestore
+        // They are populated separately
     }
     
-    /// Convert to dictionary for Firestore
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        
+        // id may not be in document data - use userId as fallback
+        // The actual document ID will be set by the repository
+        let decodedUserId = try container.decode(String.self, forKey: .userId)
+        id = try container.decodeIfPresent(String.self, forKey: .id) ?? decodedUserId
+        userId = decodedUserId
+        groupId = try container.decode(String.self, forKey: .groupId)
+        joinedAt = try container.decode(Date.self, forKey: .joinedAt)
+        role = try container.decode(MemberRole.self, forKey: .role)
+        checkIns = []
+        user = nil
+    }
+    
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(userId, forKey: .userId)
+        try container.encode(groupId, forKey: .groupId)
+        try container.encode(joinedAt, forKey: .joinedAt)
+        try container.encode(role, forKey: .role)
+        // Note: checkIns and user are NOT encoded
+    }
+    
+    /// Convert to dictionary for Firestore (minimal - no computed fields)
     func toDictionary() -> [String: Any] {
-        var dict: [String: Any] = [
+        return [
             "userId": userId,
             "groupId": groupId,
             "joinedAt": joinedAt,
-            "role": role.rawValue,
-            "totalCheckIns": totalCheckIns,
-            "currentStreak": storedStreak, // Save as "currentStreak" in Firestore
-            "longestStreak": longestStreak
+            "role": role.rawValue
         ]
-        
-        if let lastCheckInDate = lastCheckInDate {
-            dict["lastCheckInDate"] = lastCheckInDate
-        }
-        
-        return dict
+    }
+}
+
+// MARK: - Equatable
+
+extension GroupMember: Equatable {
+    static func == (lhs: GroupMember, rhs: GroupMember) -> Bool {
+        return lhs.id == rhs.id && lhs.userId == rhs.userId && lhs.groupId == rhs.groupId
+    }
+}
+
+// MARK: - Hashable
+
+extension GroupMember: Hashable {
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
     }
 }
