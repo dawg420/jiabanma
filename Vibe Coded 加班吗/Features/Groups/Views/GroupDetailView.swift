@@ -18,13 +18,20 @@ struct GroupDetailView: View {
     private let titleService = TitleService()
     
     init(group: Group, authService: AuthService) {
+        let groupRepository = FirebaseGroupRepository()
+        let userRepository = FirebaseUserRepository()
         let groupService = GroupService(
-            groupRepository: FirebaseGroupRepository(),
-            userRepository: FirebaseUserRepository()
+            groupRepository: groupRepository,
+            userRepository: userRepository
+        )
+        let userStatsService = UserStatsService(
+            userRepository: userRepository,
+            groupRepository: groupRepository
         )
         let checkInService = CheckInService(
             checkInRepository: FirebaseCheckInRepository(),
-            groupRepository: FirebaseGroupRepository()
+            groupRepository: groupRepository,
+            userStatsService: userStatsService
         )
         _viewModel = StateObject(
             wrappedValue: GroupDetailViewModel(
@@ -126,6 +133,14 @@ struct GroupDetailView: View {
                             dismiss()
                         }
                     }
+                },
+                onDelete: {
+                    // Group was deleted, dismiss this view
+                    dismiss()
+                },
+                onUpdate: { updatedGroup in
+                    // Update the local group
+                    viewModel.group = updatedGroup
                 }
             )
         }

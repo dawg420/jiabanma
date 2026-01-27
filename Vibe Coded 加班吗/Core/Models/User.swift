@@ -18,6 +18,25 @@ struct User: Identifiable, Codable, Equatable {
     var updatedAt: Date
     var fcmToken: String?
     
+    // MARK: - Aggregated Stats (max across all groups)
+    
+    /// Maximum total check-ins across all groups
+    var totalCheckIns: Int
+    
+    /// Maximum current streak across all groups
+    var currentStreak: Int
+    
+    /// Maximum longest streak across all groups
+    var longestStreak: Int
+    
+    /// Array of group IDs the user belongs to
+    var groupIds: [String]
+    
+    /// Number of groups the user belongs to
+    var groupCount: Int {
+        return groupIds.count
+    }
+    
     /// Create a new user
     init(
         id: String,
@@ -27,7 +46,11 @@ struct User: Identifiable, Codable, Equatable {
         bio: String? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
-        fcmToken: String? = nil
+        fcmToken: String? = nil,
+        totalCheckIns: Int = 0,
+        currentStreak: Int = 0,
+        longestStreak: Int = 0,
+        groupIds: [String] = []
     ) {
         self.id = id
         self.displayName = displayName
@@ -37,6 +60,10 @@ struct User: Identifiable, Codable, Equatable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.fcmToken = fcmToken
+        self.totalCheckIns = totalCheckIns
+        self.currentStreak = currentStreak
+        self.longestStreak = longestStreak
+        self.groupIds = groupIds
     }
     
     /// Convert to dictionary for Firestore
@@ -45,7 +72,11 @@ struct User: Identifiable, Codable, Equatable {
             "displayName": displayName,
             "phoneNumber": phoneNumber,
             "createdAt": createdAt,
-            "updatedAt": updatedAt
+            "updatedAt": updatedAt,
+            "totalCheckIns": totalCheckIns,
+            "currentStreak": currentStreak,
+            "longestStreak": longestStreak,
+            "groupIds": groupIds
         ]
         
         if let avatarURL = avatarURL {

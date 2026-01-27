@@ -3,7 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 22/1/26.
-//  Updated: Stack-based check-in system
+//  Updated: Stack-based check-in system + User stats aggregation
 //
 
 import Foundation

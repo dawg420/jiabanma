@@ -59,6 +59,7 @@ class AuthService: ObservableObject, AuthServiceProtocol {
     
     private let auth = Auth.auth()
     private let userRepository: UserRepositoryProtocol
+    private let cleanupService: UserCleanupServiceProtocol?
     
     var currentUser: User? {
         if case .authenticated(let user) = authState {
@@ -74,8 +75,12 @@ class AuthService: ObservableObject, AuthServiceProtocol {
         return false
     }
     
-    init(userRepository: UserRepositoryProtocol? = nil) {
+    init(
+        userRepository: UserRepositoryProtocol? = nil,
+        cleanupService: UserCleanupServiceProtocol? = nil
+    ) {
         self.userRepository = userRepository ?? FirebaseUserRepository()
+        self.cleanupService = cleanupService
         
         // Check if user is already authenticated
         Task {
@@ -140,11 +145,15 @@ class AuthService: ObservableObject, AuthServiceProtocol {
             return existingUser
         }
         
-        // Create new user profile
+        // Create new user profile with initialized stats
         let newUser = User(
             id: firebaseUser.uid,
             displayName: "用户\(String(firebaseUser.uid.prefix(6)))",
-            phoneNumber: firebaseUser.phoneNumber ?? ""
+            phoneNumber: firebaseUser.phoneNumber ?? "",
+            totalCheckIns: 0,
+            currentStreak: 0,
+            longestStreak: 0,
+            groupIds: []
         )
         
         try await userRepository.createUser(newUser)
@@ -168,11 +177,22 @@ class AuthService: ObservableObject, AuthServiceProtocol {
             throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "No user signed in"])
         }
         
-        // Delete user data from Firestore
-        try await userRepository.deleteUser(id: firebaseUser.uid)
+        let userId = firebaseUser.uid
         
-        // Delete Firebase Auth user
+        // Step 1: Cleanup user data (leave groups, etc.) via cleanup service
+        if let cleanupService = cleanupService {
+            print("🧹 Starting user data cleanup for: \(userId)")
+            try await cleanupService.cleanupUserData(userId: userId)
+            print("✅ User data cleanup completed")
+        }
+        
+        // Step 2: Delete user data from Firestore
+        try await userRepository.deleteUser(id: userId)
+        print("✅ User document deleted from Firestore")
+        
+        // Step 3: Delete Firebase Auth user
         try await firebaseUser.delete()
+        print("✅ Firebase Auth user deleted")
         
         authState = .unauthenticated
     }

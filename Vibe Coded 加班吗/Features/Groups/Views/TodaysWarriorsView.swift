@@ -18,9 +18,16 @@ struct TodaysWarriorsView: View {
     
     init(groupId: String) {
         self.groupId = groupId
+        let groupRepository = FirebaseGroupRepository()
+        let userRepository = FirebaseUserRepository()
+        let userStatsService = UserStatsService(
+            userRepository: userRepository,
+            groupRepository: groupRepository
+        )
         let checkInService = CheckInService(
             checkInRepository: FirebaseCheckInRepository(),
-            groupRepository: FirebaseGroupRepository()
+            groupRepository: groupRepository,
+            userStatsService: userStatsService
         )
         _viewModel = StateObject(
             wrappedValue: TodaysWarriorsViewModel(

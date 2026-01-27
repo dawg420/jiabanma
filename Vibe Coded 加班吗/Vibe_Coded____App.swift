@@ -14,8 +14,11 @@ struct JiabanMaApp: App {
     // Register app delegate for Firebase setup
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     
-    // Create auth service as StateObject
-    @StateObject private var authService = AuthService()
+    // Create auth service as StateObject with cleanup service injected
+    @StateObject private var authService: AuthService = {
+        let groupService = GroupService()
+        return AuthService(cleanupService: groupService)
+    }()
     
     var body: some Scene {
         WindowGroup {

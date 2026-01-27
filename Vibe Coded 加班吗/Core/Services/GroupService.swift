@@ -3,10 +3,15 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 22/1/26.
-//  Updated: Stack-based check-in system - simplified member data
+//  Updated: Stack-based check-in system + User groupIds management
 //
 
 import Foundation
+
+/// Protocol for handling user cleanup before account deletion
+protocol UserCleanupServiceProtocol {
+    func cleanupUserData(userId: String) async throws
+}
 
 /// Protocol for group service operations
 protocol GroupServiceProtocol {
@@ -20,7 +25,7 @@ protocol GroupServiceProtocol {
 }
 
 /// Implementation of group service
-class GroupService: GroupServiceProtocol {
+class GroupService: GroupServiceProtocol, UserCleanupServiceProtocol {
     
     private let groupRepository: GroupRepositoryProtocol
     private let userRepository: UserRepositoryProtocol
@@ -78,6 +83,9 @@ class GroupService: GroupServiceProtocol {
         
         try await groupRepository.addMember(member, to: group.id)
         
+        // Add group to user's groupIds array
+        try await userRepository.addGroupToUser(userId: createdBy, groupId: group.id)
+        
         print("✅ Group created: \(group.name) with invite code: \(inviteCode)")
         return group
     }
@@ -111,6 +119,9 @@ class GroupService: GroupServiceProtocol {
         )
         
         try await groupRepository.addMember(member, to: group.id)
+        
+        // Add group to user's groupIds array
+        try await userRepository.addGroupToUser(userId: userId, groupId: group.id)
         
         print("✅ User \(userId) joined group: \(group.name)")
         return group
@@ -156,6 +167,13 @@ class GroupService: GroupServiceProtocol {
         // Remove member (this also deletes their check-ins subcollection)
         try await groupRepository.removeMember(userId: userId, from: groupId)
         
+        // Remove group from user's groupIds array
+        try await userRepository.removeGroupFromUser(userId: userId, groupId: groupId)
+        
+        // Refresh user stats since they left a group
+        let userStatsService = UserStatsService()
+        try await userStatsService.refreshUserStats(userId: userId)
+        
         print("✅ User \(userId) left group: \(group.name)")
     }
     
@@ -174,7 +192,22 @@ class GroupService: GroupServiceProtocol {
             )
         }
         
+        // Get all members to update their groupIds
+        let members = try await groupRepository.getGroupMembers(groupId: id, loadCheckIns: false)
+        
+        // Remove group from all members' groupIds arrays
+        for member in members {
+            try await userRepository.removeGroupFromUser(userId: member.userId, groupId: id)
+        }
+        
         try await groupRepository.deleteGroup(id: id)
+        
+        // Refresh stats for all affected users
+        let userStatsService = UserStatsService()
+        for member in members {
+            try await userStatsService.refreshUserStats(userId: member.userId)
+        }
+        
         print("✅ Group deleted: \(id)")
     }
     
@@ -210,5 +243,30 @@ class GroupService: GroupServiceProtocol {
         }
         
         return code
+    }
+    
+    // MARK: - UserCleanupServiceProtocol
+    
+    /// Cleanup user data before account deletion (leave all groups)
+    func cleanupUserData(userId: String) async throws {
+        print("🧹 Cleaning up user data for: \(userId)")
+        
+        // Get all groups the user belongs to
+        let userGroups = try await getUserGroups(userId: userId)
+        print("📋 Found \(userGroups.count) groups to leave")
+        
+        // Leave each group
+        for group in userGroups {
+            do {
+                print("👋 Leaving group: \(group.name) (\(group.id))")
+                try await leaveGroup(groupId: group.id, userId: userId)
+                print("✅ Left group: \(group.name)")
+            } catch {
+                // Log but don't fail - continue cleaning up other groups
+                print("⚠️ Error leaving group \(group.name): \(error.localizedDescription)")
+            }
+        }
+        
+        print("✅ User cleanup completed for: \(userId)")
     }
 }

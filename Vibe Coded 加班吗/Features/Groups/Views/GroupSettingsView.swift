@@ -14,16 +14,37 @@ struct GroupSettingsView: View {
     let group: Group
     let isAdmin: Bool
     let onLeave: () -> Void
+    let onDelete: (() -> Void)?
+    let onUpdate: ((Group) -> Void)?
     
     @State private var showLeaveConfirmation = false
     @State private var showDeleteConfirmation = false
     @State private var groupName: String
     @State private var groupDescription: String
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var successMessage: String?
     
-    init(group: Group, isAdmin: Bool, onLeave: @escaping () -> Void) {
+    // Services
+    private let groupService: GroupServiceProtocol
+    private let authService: AuthServiceProtocol
+    
+    init(
+        group: Group,
+        isAdmin: Bool,
+        onLeave: @escaping () -> Void,
+        onDelete: (() -> Void)? = nil,
+        onUpdate: ((Group) -> Void)? = nil,
+        groupService: GroupServiceProtocol? = nil,
+        authService: AuthServiceProtocol? = nil
+    ) {
         self.group = group
         self.isAdmin = isAdmin
         self.onLeave = onLeave
+        self.onDelete = onDelete
+        self.onUpdate = onUpdate
+        self.groupService = groupService ?? GroupService()
+        self.authService = authService ?? AuthService()
         _groupName = State(initialValue: group.name)
         _groupDescription = State(initialValue: group.description ?? "")
     }
@@ -50,6 +71,35 @@ struct GroupSettingsView: View {
                     .padding(.top, 16)
                     .padding(.bottom, 40)
                 }
+                .disabled(isLoading)
+                
+                // Loading overlay
+                if isLoading {
+                    Color.black.opacity(0.3)
+                        .ignoresSafeArea()
+                    
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        .scaleEffect(1.5)
+                }
+                
+                // Success toast
+                if let message = successMessage {
+                    VStack {
+                        Spacer()
+                        Text(message)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 12)
+                            .background(Constants.Colors.success)
+                            .cornerRadius(25)
+                            .shadow(radius: 10)
+                            .padding(.bottom, 100)
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .animation(.spring(), value: successMessage)
+                }
             }
             .navigationTitle("群组设置")
             .navigationBarTitleDisplayMode(.inline)
@@ -60,10 +110,12 @@ struct GroupSettingsView: View {
                     }
                 }
                 
-                if isAdmin && (groupName != group.name || groupDescription != (group.description ?? "")) {
+                if isAdmin && hasChanges && !isLoading {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") {
-                            // TODO: Save changes in Phase 2.4
+                            Task {
+                                await saveChanges()
+                            }
                         }
                         .fontWeight(.semibold)
                     }
@@ -73,6 +125,7 @@ struct GroupSettingsView: View {
                 Button("取消", role: .cancel) { }
                 Button("离开", role: .destructive) {
                     onLeave()
+                    dismiss()
                 }
             } message: {
                 Text(isAdmin ? "你是管理员，离开后将自动转让给其他成员" : "确定要离开这个群组吗？")
@@ -80,12 +133,99 @@ struct GroupSettingsView: View {
             .alert("删除群组", isPresented: $showDeleteConfirmation) {
                 Button("取消", role: .cancel) { }
                 Button("删除", role: .destructive) {
-                    // TODO: Delete group in Phase 2.4
+                    Task {
+                        await deleteGroup()
+                    }
                 }
             } message: {
                 Text("删除后所有数据将无法恢复，确定要删除吗？")
             }
+            .alert("错误", isPresented: .constant(errorMessage != nil)) {
+                Button("确定", role: .cancel) {
+                    errorMessage = nil
+                }
+            } message: {
+                if let error = errorMessage {
+                    Text(error)
+                }
+            }
         }
+    }
+    
+    // MARK: - Computed Properties
+    
+    private var hasChanges: Bool {
+        return groupName.trimmed != group.name || 
+               groupDescription.trimmed != (group.description ?? "")
+    }
+    
+    // MARK: - Actions
+    
+    /// Save group name and description changes
+    private func saveChanges() async {
+        // Validate name
+        guard !groupName.trimmed.isEmpty else {
+            errorMessage = "群组名称不能为空"
+            return
+        }
+        
+        isLoading = true
+        errorMessage = nil
+        
+        do {
+            // Create updated group
+            var updatedGroup = group
+            updatedGroup.name = groupName.trimmed
+            updatedGroup.description = groupDescription.trimmed.isEmpty ? nil : groupDescription.trimmed
+            
+            // Update in Firebase
+            try await groupService.updateGroup(updatedGroup)
+            
+            // Show success
+            successMessage = "保存成功"
+            
+            // Notify parent view
+            onUpdate?(updatedGroup)
+            
+            // Hide success message after 1.5 seconds and dismiss
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                self.successMessage = nil
+                dismiss()
+            }
+            
+            print("✅ Group updated successfully")
+        } catch {
+            errorMessage = "保存失败：\(error.localizedDescription)"
+            print("❌ Error updating group: \(error)")
+        }
+        
+        isLoading = false
+    }
+    
+    /// Delete the group (admin only)
+    private func deleteGroup() async {
+        guard let userId = authService.currentUser?.id else {
+            errorMessage = "用户信息错误"
+            return
+        }
+        
+        isLoading = true
+        errorMessage = nil
+        
+        do {
+            try await groupService.deleteGroup(id: group.id, userId: userId)
+            
+            print("✅ Group deleted successfully")
+            
+            // Notify parent and dismiss
+            onDelete?()
+            dismiss()
+        } catch {
+            errorMessage = "删除失败：\(error.localizedDescription)"
+            print("❌ Error deleting group: \(error)")
+        }
+        
+        isLoading = false
     }
     
     // MARK: - Sections
@@ -255,6 +395,12 @@ struct InfoRow: View {
         isAdmin: true,
         onLeave: {
             print("Leave group")
+        },
+        onDelete: {
+            print("Delete group")
+        },
+        onUpdate: { updatedGroup in
+            print("Updated group: \(updatedGroup.name)")
         }
     )
 }

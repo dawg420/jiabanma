@@ -3,6 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 23/1/26.
+//  Updated: Fetches aggregated stats from User model
 //
 
 import Foundation
@@ -37,6 +38,7 @@ class ProfileViewModel: ObservableObject {
     private let userRepository: UserRepositoryProtocol
     private let storageService: StorageServiceProtocol
     private let authService: AuthService
+    private var cancellables = Set<AnyCancellable>()
     
     // MARK: - Computed Properties
     
@@ -63,28 +65,85 @@ class ProfileViewModel: ObservableObject {
         self.displayName = user.displayName
         self.bio = user.bio ?? ""
         
-        // Load statistics
+        // Load statistics from user model
+        updateStatsFromUser()
+        
+        // Observe auth service for user updates
+        setupAuthObserver()
+        
+        // Also refresh from server
         Task {
-            await loadAllTimeStats()
+            await refreshUserData()
         }
     }
     
-    // MARK: - Profile Management
+    // MARK: - Auth Observer
     
-    /// Load all-time statistics for the user
-    func loadAllTimeStats() async {
+    /// Set up observer for auth service user changes
+    private func setupAuthObserver() {
+        authService.$authState
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] authState in
+                guard let self = self else { return }
+                
+                if case .authenticated(let updatedUser) = authState {
+                    // Only update if the stats have changed
+                    if updatedUser.totalCheckIns != self.user.totalCheckIns ||
+                       updatedUser.currentStreak != self.user.currentStreak ||
+                       updatedUser.longestStreak != self.user.longestStreak ||
+                       updatedUser.groupCount != self.user.groupCount {
+                        
+                        print("✅ [ProfileViewModel] Detected user stats update from AuthService")
+                        self.user = updatedUser
+                        
+                        // Update form fields only if not currently editing
+                        if !self.hasChanges {
+                            self.displayName = updatedUser.displayName
+                            self.bio = updatedUser.bio ?? ""
+                        }
+                        
+                        self.updateStatsFromUser()
+                    }
+                }
+            }
+            .store(in: &cancellables)
+    }
+    
+    // MARK: - Stats Management
+    
+    /// Update stats display from user model
+    private func updateStatsFromUser() {
+        allTimeStats = [
+            StatItem(title: "总加班天数", value: "\(user.totalCheckIns)", icon: "💼"),
+            StatItem(title: "当前连击", value: "\(user.currentStreak)", icon: "🔥"),
+            StatItem(title: "最长连击", value: "\(user.longestStreak)", icon: "🏆"),
+            StatItem(title: "加入群组", value: "\(user.groupCount)", icon: "👥")
+        ]
+        print("📊 [ProfileViewModel] Stats updated: CheckIns=\(user.totalCheckIns), Streak=\(user.currentStreak), Groups=\(user.groupCount)")
+    }
+    
+    /// Refresh user data from server
+    func refreshUserData() async {
         isLoading = true
         defer { isLoading = false }
         
-        // TODO: Replace with actual data from GroupMember aggregation
-        // For now, showing placeholder data
-        allTimeStats = [
-            StatItem(title: "总加班天数", value: "0", icon: "💼"),
-            StatItem(title: "当前连击", value: "0", icon: "🔥"),
-            StatItem(title: "最长连击", value: "0", icon: "🏆"),
-            StatItem(title: "加入群组", value: "0", icon: "👥")
-        ]
+        do {
+            if let updatedUser = try await userRepository.getUser(id: user.id) {
+                user = updatedUser
+                updateStatsFromUser()
+                print("✅ [ProfileViewModel] Refreshed user data: total=\(user.totalCheckIns), streak=\(user.currentStreak), groups=\(user.groupCount)")
+            }
+        } catch {
+            print("❌ [ProfileViewModel] Error refreshing user data: \(error)")
+        }
     }
+    
+    /// Load all-time statistics for the user (legacy - now uses user model)
+    func loadAllTimeStats() async {
+        await refreshUserData()
+    }
+    
+    // MARK: - Profile Management
     
     /// Save profile changes
     func saveProfile() async {

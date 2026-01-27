@@ -3,7 +3,7 @@
 //  加班吗 (Jiābān Ma)
 //
 //  Created on 22/1/26.
-//  Updated: Stack-based check-in system
+//  Updated: Stack-based check-in system + User stats aggregation
 //
 
 import Foundation
@@ -36,13 +36,16 @@ class CheckInService: CheckInServiceProtocol {
     
     private let checkInRepository: CheckInRepositoryProtocol
     private let groupRepository: GroupRepositoryProtocol
+    private let userStatsService: UserStatsServiceProtocol
     
     init(
         checkInRepository: CheckInRepositoryProtocol,
-        groupRepository: GroupRepositoryProtocol
+        groupRepository: GroupRepositoryProtocol,
+        userStatsService: UserStatsServiceProtocol? = nil
     ) {
         self.checkInRepository = checkInRepository
         self.groupRepository = groupRepository
+        self.userStatsService = userStatsService ?? UserStatsService()
     }
     
     /// Perform a check-in (push to stack)
@@ -62,6 +65,10 @@ class CheckInService: CheckInServiceProtocol {
         let checkIn = try await checkInRepository.pushCheckIn(userId: userId, groupId: groupId)
         
         print("✅ Check-in successful for user \(userId) in group \(groupId)")
+        
+        // Refresh user's aggregated stats
+        try await userStatsService.refreshUserStats(userId: userId)
+        
         return checkIn
     }
     
@@ -76,6 +83,9 @@ class CheckInService: CheckInServiceProtocol {
         try await checkInRepository.popCheckIn(userId: userId, groupId: groupId, date: checkIn.date)
         
         print("✅ Check-in undone for user \(userId) in group \(groupId)")
+        
+        // Refresh user's aggregated stats
+        try await userStatsService.refreshUserStats(userId: userId)
     }
     
     /// Get today's check-in for a user

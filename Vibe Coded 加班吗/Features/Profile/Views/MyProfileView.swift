@@ -120,6 +120,11 @@ struct MyProfileView: View {
                     }
                 }
             }
+            .onAppear {
+                Task {
+                    await viewModel.refreshUserData()
+                }
+            }
         }
     }
     
