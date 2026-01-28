@@ -3,7 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Privacy Policy - 加班吗 (Jiābān Ma)</title>
+    <meta name="description" content="加班吗 - 和朋友一起记录加班时光，竞争排行榜，赢得成就称号">
+    <title>加班吗 - 记录你的加班时光 | Jiābān Ma</title>
+    
     <style>
         * {
             margin: 0;
@@ -11,209 +13,173 @@
             box-sizing: border-box;
         }
         
+        :root {
+            --primary: #FF6B35;
+            --secondary: #1A1A2E;
+            --accent: #FFCE45;
+            --light-bg: #f8f9fa;
+            --white: #ffffff;
+        }
+        
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
             line-height: 1.6;
             color: #333;
-            background: #f5f5f5;
-            padding: 20px;
+            overflow-x: hidden;
         }
         
-        .container {
-            max-width: 800px;
-            margin: 0 auto;
-            background: white;
-            padding: 40px;
-            border-radius: 12px;
+        header {
+            background: var(--white);
             box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
         }
         
-        h1 {
-            color: #FF6B35;
-            margin-bottom: 10px;
-            font-size: 32px;
+        nav {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
         
-        h2 {
-            color: #1A1A2E;
-            margin-top: 30px;
-            margin-bottom: 15px;
-            font-size: 24px;
-            border-bottom: 2px solid #FF6B35;
-            padding-bottom: 5px;
-        }
-        
-        h3 {
-            color: #FF6B35;
-            margin-top: 20px;
-            margin-bottom: 10px;
-            font-size: 18px;
-        }
-        
-        p, li {
-            margin-bottom: 10px;
-            font-size: 16px;
-        }
-        
-        ul {
-            margin-left: 30px;
-            margin-bottom: 15px;
-        }
-        
-        .date {
-            color: #666;
-            font-style: italic;
-            margin-bottom: 30px;
-        }
-        
-        .highlight {
-            background: #FFF3E0;
-            padding: 15px;
-            border-left: 4px solid #FF6B35;
-            margin: 20px 0;
-        }
-        
-        .contact-box {
-            background: #f9f9f9;
-            padding: 20px;
-            border-radius: 8px;
-            margin-top: 20px;
-        }
-        
-        a {
-            color: #FF6B35;
+        .logo {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--secondary);
             text-decoration: none;
         }
         
-        a:hover {
-            text-decoration: underline;
+        .hero {
+            background: linear-gradient(135deg, var(--secondary) 0%, #2d2d44 100%);
+            color: var(--white);
+            padding: 6rem 2rem;
+            text-align: center;
         }
         
-        @media (max-width: 600px) {
-            .container {
-                padding: 20px;
-            }
-            
-            h1 {
-                font-size: 24px;
-            }
-            
-            h2 {
-                font-size: 20px;
+        .hero h1 {
+            font-size: 3.5rem;
+            margin-bottom: 1rem;
+        }
+        
+        .button-primary {
+            background: var(--primary);
+            color: var(--white);
+            padding: 1rem 2.5rem;
+            border-radius: 50px;
+            text-decoration: none;
+            font-weight: 600;
+            display: inline-block;
+            margin-top: 2rem;
+        }
+        
+        .features {
+            padding: 5rem 2rem;
+            background: var(--light-bg);
+        }
+        
+        .features-grid {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+        }
+        
+        .feature-card {
+            background: var(--white);
+            padding: 2rem;
+            border-radius: 20px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        
+        .feature-icon {
+            font-size: 4rem;
+        }
+        
+        footer {
+            background: var(--secondary);
+            color: var(--white);
+            padding: 3rem 2rem;
+            text-align: center;
+        }
+        
+        @media (max-width: 768px) {
+            .hero h1 {
+                font-size: 2.5rem;
             }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>Privacy Policy</h1>
-        <p class="date"><strong>Last Updated:</strong> January 28, 2026</p>
+    <header>
+        <nav>
+            <a href="#" class="logo">💼 加班吗</a>
+            <a href="#download" class="button-primary" style="padding: 0.75rem 1.5rem;">立即下载</a>
+        </nav>
+    </header>
+
+    <section class="hero">
+        <h1>加班吗？</h1>
+        <p style="font-size: 1.5rem; color: var(--accent);">Are You Working Overtime?</p>
+        <p style="font-size: 1.2rem; margin-top: 1rem;">和朋友一起记录加班时光，竞争排行榜，赢得成就称号</p>
+        <a href="#download" class="button-primary">📱 立即下载</a>
+    </section>
+
+    <section class="features">
+        <h2 style="text-align: center; font-size: 2.5rem; margin-bottom: 3rem;">为什么选择加班吗？</h2>
         
-        <h2>Overview</h2>
-        <p>加班吗 ("Jiābān Ma" / "Are You Working Overtime?") is a social overtime tracking application that helps groups of people track their work overtime in a gamified way.</p>
-        
-        <h2>Information We Collect</h2>
-        
-        <h3>Information You Provide</h3>
-        <ul>
-            <li><strong>Phone Number:</strong> Used for authentication and account creation</li>
-            <li><strong>Display Name:</strong> Your chosen display name within the app</li>
-            <li><strong>Avatar Image:</strong> Optional profile picture</li>
-            <li><strong>Bio:</strong> Optional personal description</li>
-            <li><strong>Group Membership:</strong> Groups you create or join</li>
-            <li><strong>Check-in Data:</strong> Records of when you check in for overtime work</li>
-        </ul>
-        
-        <h3>Automatically Collected Information</h3>
-        <ul>
-            <li><strong>Device Information:</strong> Device model, operating system version</li>
-            <li><strong>Usage Data:</strong> App usage patterns and interactions</li>
-            <li><strong>Push Notification Token:</strong> To send you notifications (if enabled)</li>
-        </ul>
-        
-        <h2>How We Use Your Information</h2>
-        <p>We use your information to:</p>
-        <ul>
-            <li>Authenticate your account</li>
-            <li>Enable you to create and join groups</li>
-            <li>Track and display your overtime check-ins</li>
-            <li>Calculate streaks, rankings, and titles</li>
-            <li>Send push notifications about group activities</li>
-            <li>Improve app performance and user experience</li>
-        </ul>
-        
-        <h2>Data Storage</h2>
-        <ul>
-            <li>All data is stored on Firebase (Google Cloud Platform)</li>
-            <li>Data is stored in servers located in the United States</li>
-            <li>We use industry-standard encryption for data transmission</li>
-        </ul>
-        
-        <h2>Data Sharing</h2>
-        <div class="highlight">
-            <strong>We do NOT sell your personal information.</strong>
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="feature-icon">🕐</div>
+                <h3>每日打卡</h3>
+                <p>每晚6点到凌晨3点，记录你的加班时光</p>
+            </div>
+            
+            <div class="feature-card">
+                <div class="feature-icon">👥</div>
+                <h3>群组竞争</h3>
+                <p>和同事朋友一起记录，看谁是真"卷王"</p>
+            </div>
+            
+            <div class="feature-card">
+                <div class="feature-icon">🏆</div>
+                <h3>排行榜</h3>
+                <p>三种排行榜，多维度展示成就</p>
+            </div>
+            
+            <div class="feature-card">
+                <div class="feature-icon">🎖️</div>
+                <h3>称号系统</h3>
+                <p>从"卷王学徒"到"永动机"</p>
+            </div>
+            
+            <div class="feature-card">
+                <div class="feature-icon">🔥</div>
+                <h3>连击追踪</h3>
+                <p>保持连续打卡记录</p>
+            </div>
+            
+            <div class="feature-card">
+                <div class="feature-icon">📊</div>
+                <h3>数据统计</h3>
+                <p>详细的个人统计和热力图</p>
+            </div>
         </div>
-        
-        <h3>Data Shared Within Groups</h3>
-        <ul>
-            <li>Your display name, avatar, and bio are visible to group members</li>
-            <li>Your check-in times and statistics are visible to group members</li>
-            <li>Group administrators can see member lists</li>
-        </ul>
-        
-        <h3>Third-Party Services</h3>
-        <p>We use the following third-party services:</p>
-        <ul>
-            <li>Firebase Authentication (Google)</li>
-            <li>Firebase Cloud Firestore (Google)</li>
-            <li>Firebase Cloud Messaging (Google)</li>
-            <li>Firebase Analytics (Google)</li>
-        </ul>
-        
-        <h2>Your Rights</h2>
-        <p>You have the right to:</p>
-        <ul>
-            <li>Access your personal data</li>
-            <li>Correct inaccurate data</li>
-            <li>Request deletion of your data</li>
-            <li>Export your data</li>
-            <li>Opt out of push notifications</li>
-        </ul>
-        
-        <h2>Data Retention</h2>
-        <ul>
-            <li><strong>Active account data:</strong> Retained while your account is active</li>
-            <li><strong>Deleted account data:</strong> Permanently deleted within 30 days</li>
-            <li><strong>Check-in records:</strong> Deleted when you leave a group or delete your account</li>
-        </ul>
-        
-        <h2>Children's Privacy</h2>
-        <p>Our app is not intended for users under 13 years of age. We do not knowingly collect personal information from children under 13.</p>
-        
-        <h2>Changes to This Policy</h2>
-        <p>We may update this privacy policy from time to time. We will notify you of any changes by:</p>
-        <ul>
-            <li>Posting the new policy in the app</li>
-            <li>Updating the "Last Updated" date above</li>
-        </ul>
-        
-        <h2>Contact Us</h2>
-        <div class="contact-box">
-            <p>If you have questions about this privacy policy, contact us at:</p>
-            <ul>
-                <li><strong>Email:</strong> <a href="mailto:your-email@example.com">your-email@example.com</a></li>
-                <li><strong>GitHub:</strong> <a href="https://github.com/your-username/jiaban-ma" target="_blank">GitHub Repository</a></li>
-            </ul>
-        </div>
-        
-        <h2>Consent</h2>
-        <p>By using 加班吗, you consent to this privacy policy.</p>
-        
-        <hr style="margin: 40px 0; border: none; border-top: 1px solid #ddd;">
-        
-        <p style="text-align: center; color: #666; font-size: 14px;">
-            <em>This app is developed independently and is not affiliated with any company or organization.</em>
-        </p>
-    </div>
+    </section>
+
+    <section id="download" style="padding: 5rem 2rem; background: linear-gradient(135deg, var(--secondary), #2d2d44); color: white; text-align: center;">
+        <h2 style="font-size: 2.5rem; margin-bottom: 1rem;">准备好记录你的加班时光了吗？</h2>
+        <p style="font-size: 1.2rem; margin-bottom: 2rem;">立即下载，和朋友一起开始</p>
+        <a href="#" class="button-primary" style="font-size: 1.2rem;">📱 即将上线 TestFlight</a>
+    </section>
+
+    <footer>
+        <p>&copy; 2026 加班吗 (Jiābān Ma). All rights reserved.</p>
+        <p style="margin-top: 1rem;"><a href="privacy-policy.html" style="color: var(--accent);">隐私政策</a> | <a href="mailto:your-email@example.com" style="color: var(--accent);">联系我们</a></p>
+    </footer>
 </body>
 </html>
